@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bäder-Team Plan – Hallenbad & Freibad</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #eef2f6;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Feine Scrollbar für Desktop */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    /* Sanftes Einblenden von Toasts & Modals */
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-slide-up { animation: slideUp 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center items-start sm:py-6 sm:px-4 text-slate-800">
+
+  <!-- App Container im Smartphone-Format -->
+  <div class="w-full max-w-[480px] min-h-screen sm:min-h-[820px] bg-slate-50 sm:rounded-3xl sm:shadow-2xl sm:border sm:border-slate-200/80 flex flex-col overflow-hidden relative">
+
+    <!-- Header -->
+    <header class="bg-gradient-to-br from-sky-600 to-cyan-700 text-white px-5 pt-6 pb-5 rounded-b-3xl shadow-md">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-extrabold tracking-tight leading-tight">Bäder-Team Plan</h1>
+          <p class="text-sky-100 text-sm font-medium mt-0.5 flex items-center gap-1.5">
+            <span>🏊</span> Hallenbad &amp; Freibad · Rheda-Wiedenbrück
+          </p>
+        </div>
+        <span class="bg-white/20 backdrop-blur-sm text-white text-xs font-semibold px-2.5 py-1 rounded-full shrink-0">
+          Prototyp
+        </span>
+      </div>
+
+      <!-- Rollen-Umschalter -->
+      <div class="mt-4 bg-sky-900/25 p-1 rounded-2xl grid grid-cols-2 gap-1">
+        <button id="btnRoleWorker" onclick="setRole('putzkraft')"
+          class="py-2.5 px-3 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1.5">
+          <span>🧹</span> Putzkraft
+        </button>
+        <button id="btnRoleLead" onclick="setRole('leitung')"
+          class="py-2.5 px-3 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1.5">
+          <span>📋</span> Leitung
+        </button>
+      </div>
+
+      <!-- Personen-Auswahl (nur in Putzkraft-Ansicht sichtbar) -->
+      <div id="workerSelectorWrap" class="mt-3 flex items-center justify-between bg-white/15 backdrop-blur-sm rounded-2xl px-3.5 py-2">
+        <span class="text-xs font-semibold text-sky-100 uppercase tracking-wide">Angemeldet als:</span>
+        <select id="workerSelect" onchange="setCurrentWorker(this.value)"
+          class="bg-white text-slate-800 text-sm font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-300 shadow-sm cursor-pointer">
+        </select>
+      </div>
+    </header>
+
+    <!-- Standort-Filter-Tabs -->
+    <div class="px-4 pt-4">
+      <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-3 gap-1">
+        <button data-filter="Alle" onclick="setFilter('Alle')"
+          class="filter-tab py-2 rounded-xl text-sm font-semibold transition-all">Alle</button>
+        <button data-filter="Hallenbad" onclick="setFilter('Hallenbad')"
+          class="filter-tab py-2 rounded-xl text-sm font-semibold transition-all">Hallenbad</button>
+        <button data-filter="Freibad" onclick="setFilter('Freibad')"
+          class="filter-tab py-2 rounded-xl text-sm font-semibold transition-all">Freibad</button>
+      </div>
+    </div>
+
+    <!-- Hauptinhalt (dynamisch gerendert) -->
+    <main id="mainContent" class="flex-1 px-4 py-4 space-y-5 overflow-y-auto"></main>
+
+    <!-- Aufklappbares Änderungsprotokoll -->
+    <section class="px-4 pb-3">
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <button onclick="toggleLog()" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition-colors">
+          <div class="flex items-center gap-2">
+            <span class="text-base">🕒</span>
+            <span class="font-bold text-slate-800 text-sm">Änderungsprotokoll</span>
+            <span id="logCountBadge" class="bg-slate-100 text-slate-600 text-xs font-semibold px-2 py-0.5 rounded-full">0</span>
+          </div>
+          <span id="logChevron" class="text-slate-400 text-sm font-bold transition-transform">▼</span>
+        </button>
+        <div id="logPanel" class="hidden border-t border-slate-100 max-h-56 overflow-y-auto divide-y divide-slate-100">
+          <!-- Protokolleinträge -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer mit Demo zurücksetzen -->
+    <footer class="px-4 pb-6 pt-1 text-center">
+      <p class="text-xs text-slate-400 mb-1">Änderungen werden lokal im Browser gespeichert.</p>
+      <button onclick="openResetModal()" class="text-xs font-semibold text-rose-600 hover:text-rose-700 underline underline-offset-2 p-2">
+        Demo zurücksetzen
+      </button>
+    </footer>
+
+    <!-- Toast-Benachrichtigung -->
+    <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-[420px] bg-slate-900 text-white text-sm font-medium px-4 py-3 rounded-2xl shadow-xl text-center animate-slide-up"></div>
+
+    <!-- Modal: Neuen Einsatz anlegen (Leitung) -->
+    <div id="createModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="bg-white w-full max-w-[460px] rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 animate-slide-up max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-extrabold text-slate-900">Neuen Einsatz anlegen</h2>
+          <button onclick="closeCreateModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold flex items-center justify-center">✕</button>
+        </div>
+
+        <form id="createForm" onsubmit="handleCreateSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Standort</label>
+            <select id="newStandort" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="Hallenbad">Hallenbad</option>
+              <option value="Freibad">Freibad</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Putzkraft</label>
+            <select id="newMitarbeiter" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="anna">Anna</option>
+              <option value="lisa">Lisa</option>
+              <option value="sabine">Sabine</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Datum</label>
+            <input type="date" id="newDatum" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Startzeit</label>
+              <input type="time" id="newStart" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Endzeit</label>
+              <input type="time" id="newEnde" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Notiz (optional)</label>
+            <input type="text" id="newNotiz" placeholder="z. B. Umkleiden & Duschen" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+
+          <!-- Fehlermeldung für Überschneidungs-Schutz -->
+          <div id="createError" class="hidden bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-3.5 text-sm font-medium flex items-start gap-2.5">
+            <span class="text-lg leading-none">⚠️</span>
+            <span id="createErrorText"></span>
+          </div>
+
+          <div class="pt-1 flex gap-2.5">
+            <button type="button" onclick="closeCreateModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200 transition-colors">
+              Abbrechen
+            </button>
+            <button type="submit" class="flex-[1.5] py-3 rounded-2xl bg-sky-600 text-white font-bold text-sm shadow-md hover:bg-sky-700 transition-colors">
+              Einsatz speichern
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Einsatz neu zuweisen (Leitung) -->
+    <div id="reassignModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="bg-white w-full max-w-[420px] rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 animate-slide-up">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-extrabold text-slate-900">Neu zuweisen</h2>
+          <button onclick="closeReassignModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center">✕</button>
+        </div>
+        <p id="reassignInfo" class="text-sm text-slate-600 mb-4"></p>
+        <div class="space-y-2" id="reassignButtons"></div>
+        <button onclick="closeReassignModal()" class="w-full mt-3 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200">
+          Abbrechen
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal: Demo zurücksetzen (statt confirm) -->
+    <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-[360px] rounded-3xl shadow-2xl p-5 text-center animate-slide-up">
+        <div class="text-3xl mb-2">🔄</div>
+        <h3 class="text-lg font-extrabold text-slate-900">Demo zurücksetzen?</h3>
+        <p class="text-sm text-slate-600 mt-1.5 mb-5">Alle Änderungen und Protokolleinträge werden auf die ursprünglichen Beispieldaten zurückgesetzt.</p>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="closeResetModal()" class="py-2.5 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200">Abbrechen</button>
+          <button onclick="confirmReset()" class="py-2.5 rounded-2xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700">Zurücksetzen</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. KONFIGURATION & BEISPIELDATEN
+    // =========================================================================
+    const STORAGE_KEY = 'baeder_team_plan_state_v1';
+
+    const MITARBEITER = [
+      { id: 'anna', name: 'Anna' },
+      { id: 'lisa', name: 'Lisa' },
+      { id: 'sabine', name: 'Sabine' }
+    ];
+
+    function getDefaultState() {
+      return {
+        role: 'putzkraft',         // 'putzkraft' | 'leitung'
+        currentWorkerId: 'anna',   // 'anna' | 'lisa' | 'sabine'
+        filter: 'Alle',            // 'Alle' | 'Hallenbad' | 'Freibad'
+        einsaetze: [
+          {
+            id: 'e1',
+            standort: 'Hallenbad',
+            mitarbeiter_id: 'anna',
+            datum: '2026-12-25',
+            start: '14:00',
+            ende: '16:30',
+            status: 'bestaetigt',
+            notiz: 'Umkleiden, Duschen & Beckenrand'
+          },
+          {
+            id: 'e2',
+            standort: 'Hallenbad',
+            mitarbeiter_id: 'lisa',
+            datum: '2026-12-25',
+            start: '18:00',
+            ende: '20:30',
+            status: 'krank_gesucht',
+            notiz: 'Abendreinigung vor Schließung'
+          },
+          {
+            id: 'e3',
+            standort: 'Hallenbad',
+            mitarbeiter_id: 'anna',
+            datum: '2026-12-26',
+            start: '08:00',
+            ende: '11:00',
+            status: 'ausstehend',
+            notiz: 'Frühreinigung Feiertag'
+          },
+          {
+            id: 'e4',
+            standort: 'Freibad',
+            mitarbeiter_id: 'sabine',
+            datum: '2026-12-26',
+            start: '10:00',
+            ende: '12:00',
+            status: 'bestaetigt',
+            notiz: 'Winterkontrolle Sanitärgebäude'
+          },
+          {
+            id: 'e5',
+            standort: 'Hallenbad',
+            mitarbeiter_id: 'sabine',
+            datum: '2026-12-26',
+            start: '14:00',
+            ende: '17:00',
+            status: 'abgelehnt',
+            notiz: 'Nachmittagsschicht'
+          }
+        ],
+        protokoll: [
+          { id: 'p1', text: 'Lisa hat Einsatz am 25.12. (18:00–20:30, Hallenbad) krank gemeldet – Einspringen gesucht.', zeit: '25.12.2026, 13:45' },
+          { id: 'p2', text: 'Sabine hat Einsatz am 26.12. (14:00–17:00, Hallenbad) abgelehnt.', zeit: '25.12.2026, 12:20' },
+          { id: 'p3', text: 'Anna hat Einsatz am 25.12. (14:00–16:30, Hallenbad) bestätigt.', zeit: '25.12.2026, 09:10' },
+          { id: 'p4', text: 'Leitung hat den Plan für den 25.12. und 26.12. angelegt.', zeit: '24.12.2026, 16:00' }
+        ]
+      };
+    }
+
+    // =========================================================================
+    // 2. STATE LADEN & SPEICHERN (localStorage)
+    // =========================================================================
+    let state = loadState();
+    let logOpen = false;
+    let toastTimer = null;
+    let reassignTargetId = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.einsaetze) && Array.isArray(parsed.protokoll)) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('localStorage konnte nicht geladen werden:', e);
+      }
+      return getDefaultState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('localStorage konnte nicht gespeichert werden:', e);
+      }
+    }
+
+    // =========================================================================
+    // 3. HILFSFUNKTIONEN
+    // =========================================================================
+    function getWorkerName(id) {
+      const m = MITARBEITER.find(x => x.id === id);
+      return m ? m.name : 'Unbekannt';
+    }
+
+    function formatDateDE(isoDate) {
+      if (!isoDate) return '';
+      const [y, m, d] = isoDate.split('-');
+      const label = isoDate === '2026-12-25' ? 'Heute · ' : (isoDate === '2026-12-26' ? 'Morgen · ' : '');
+      return `${label}${d}.${m}.${y}`;
+    }
+
+    function formatShortDate(isoDate) {
+      const [y, m, d] = isoDate.split('-');
+      return `${d}.${m}.`;
+    }
+
+    function toMinutes(timeStr) {
+      const [h, m] = timeStr.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function nowTimestampDE() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function addLog(text) {
+      state.protokoll.unshift({
+        id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        text,
+        zeit: nowTimestampDE()
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    // Sortiert Einsätze chronologisch nach Datum & Startzeit
+    function sortEinsaetze(list) {
+      return [...list].sort((a, b) => {
+        if (a.datum !== b.datum) return a.datum.localeCompare(b.datum);
+        return a.start.localeCompare(b.start);
+      });
+    }
+
+    // Prüft zeitliche Überschneidung für denselben Standort (nur aktive Status: ausstehend / bestaetigt)
+    function findOverlap(standort, datum, start, ende, excludeId = null) {
+      const newS = toMinutes(start);
+      const newE = toMinutes(ende);
+      return state.einsaetze.find(e => {
+        if (e.id === excludeId) return false;
+        if (e.standort !== standort || e.datum !== datum) return false;
+        if (e.status !== 'ausstehend' && e.status !== 'bestaetigt') return false;
+        const existS = toMinutes(e.start);
+        const existE = toMinutes(e.ende);
+        return newS < existE && existS < newE;
+      });
+    }
+
+    function getStatusBadge(status) {
+      switch (status) {
+        case 'bestaetigt':
+          return { label: 'Bestätigt', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', dot: 'bg-emerald-500' };
+        case 'ausstehend':
+          return { label: 'Ausstehend', cls: 'bg-amber-100 text-amber-800 border-amber-200', dot: 'bg-amber-500' };
+        case 'abgelehnt':
+          return { label: 'Abgelehnt', cls: 'bg-slate-200 text-slate-700 border-slate-300', dot: 'bg-rose-500' };
+        case 'krank_gesucht':
+          return { label: 'Einspringen gesucht!', cls: 'bg-orange-600 text-white border-orange-700', dot: 'bg-white' };
+        default:
+          return { label: status, cls: 'bg-slate-100 text-slate-700 border-slate-200', dot: 'bg-slate-400' };
+      }
+    }
+
+    // =========================================================================
+    // 4. INTERAKTIONEN (PUTZKRAFT & LEITUNG)
+    // =========================================================================
+    function setRole(role) {
+      state.role = role;
+      saveState();
+      render();
+    }
+
+    function setCurrentWorker(workerId) {
+      state.currentWorkerId = workerId;
+      saveState();
+      render();
+    }
+
+    function setFilter(filter) {
+      state.filter = filter;
+      saveState();
+      render();
+    }
+
+    function confirmShift(id) {
+      const e = state.einsaetze.find(x => x.id === id);
+      if (!e) return;
+      e.status = 'bestaetigt';
+      addLog(`${getWorkerName(state.currentWorkerId)} hat Einsatz am ${formatShortDate(e.datum)} (${e.start}–${e.ende}, ${e.standort}) bestätigt.`);
+      saveState();
+      render();
+      showToast('✅ Einsatz bestätigt!');
+    }
+
+    function declineShift(id) {
+      const e = state.einsaetze.find(x => x.id === id);
+      if (!e) return;
+      e.status = 'abgelehnt';
+      addLog(`${getWorkerName(state.currentWorkerId)} hat Einsatz am ${formatShortDate(e.datum)} (${e.start}–${e.ende}, ${e.standort}) abgelehnt.`);
+      saveState();
+      render();
+      showToast('Einsatz als „Passt mir nicht“ markiert.');
+    }
+
+    function reportSick(id) {
+      const e = state.einsaetze.find(x => x.id === id);
+      if (!e) return;
+      e.status = 'krank_gesucht';
+      const actor = state.role === 'leitung' ? 'Leitung' : getWorkerName(state.currentWorkerId);
+      addLog(`${actor} hat Einsatz am ${formatShortDate(e.datum)} (${e.start}–${e.ende}, ${e.standort}) für alle freigegeben (Einspringen gesucht).`);
+      saveState();
+      render();
+      showToast('🚨 Einsatz ist jetzt für alle zum Einspringen offen.');
+    }
+
+    function takeOverShift(id) {
+      const e = state.einsaetze.find(x => x.id === id);
+      if (!e) return;
+      const oldName = getWorkerName(e.mitarbeiter_id);
+      const newName = getWorkerName(state.currentWorkerId);
+
+      // Sicherheitscheck auf Überschneidung
+      const overlap = findOverlap(e.standort, e.datum, e.start, e.ende, e.id);
+      if (overlap) {
+        showToast(`⚠️ Überschneidung mit ${getWorkerName(overlap.mitarbeiter_id)} (${overlap.start}–${overlap.ende}).`);
+        return;
+      }
+
+      e.mitarbeiter_id = state.currentWorkerId;
+      e.status = 'bestaetigt';
+      addLog(`${newName} ist für ${oldName} am ${formatShortDate(e.datum)} (${e.start}–${e.ende}, ${e.standort}) eingesprungen.`);
+      saveState();
+      render();
+      showToast(`🙌 Super, ${newName}! Du hast den Einsatz übernommen.`);
+    }
+
+    // Leitung: Modal "Neuen Einsatz anlegen"
+    function openCreateModal() {
+      document.getElementById('createError').classList.add('hidden');
+      document.getElementById('newDatum').value = '2026-12-26';
+      document.getElementById('newStart').value = '14:00';
+      document.getElementById('newEnde').value = '16:30';
+      document.getElementById('newNotiz').value = '';
+      if (state.filter !== 'Alle') {
+        document.getElementById('newStandort').value = state.filter;
+      }
+      document.getElementById('createModal').classList.remove('hidden');
+    }
+
+    function closeCreateModal() {
+      document.getElementById('createModal').classList.add('hidden');
+    }
+
+    function handleCreateSubmit(event) {
+      event.preventDefault();
+      const standort = document.getElementById('newStandort').value;
+      const mitarbeiter_id = document.getElementById('newMitarbeiter').value;
+      const datum = document.getElementById('newDatum').value;
+      const start = document.getElementById('newStart').value;
+      const ende = document.getElementById('newEnde').value;
+      const notiz = document.getElementById('newNotiz').value.trim();
+
+      const errBox = document.getElementById('createError');
+      const errText = document.getElementById('createErrorText');
+
+      if (toMinutes(ende) <= toMinutes(start)) {
+        errText.textContent = 'Die Endzeit muss nach der Startzeit liegen.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      // Überschneidungs-Schutz prüfen
+      const conflict = findOverlap(standort, datum, start, ende);
+      if (conflict) {
+        errText.textContent = `Überschneidung im ${standort} mit ${getWorkerName(conflict.mitarbeiter_id)} (${conflict.start}–${conflict.ende})`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      errBox.classList.add('hidden');
+      state.einsaetze.push({
+        id: 'e_' + Date.now(),
+        standort,
+        mitarbeiter_id,
+        datum,
+        start,
+        ende,
+        status: 'ausstehend',
+        notiz
+      });
+      addLog(`Leitung hat neuen Einsatz für ${getWorkerName(mitarbeiter_id)} am ${formatShortDate(datum)} (${start}–${ende}, ${standort}) angelegt.`);
+      saveState();
+      closeCreateModal();
+      render();
+      showToast('📋 Neuer Einsatz angelegt (Ausstehend).');
+    }
+
+    // Leitung: Modal "Neu zuweisen"
+    function openReassignModal(id) {
+      const e = state.einsaetze.find(x => x.id === id);
+      if (!e) return;
+      reassignTargetId = id;
+      document.getElementById('reassignInfo').textContent =
+        `${e.standort} · ${formatDateDE(e.datum)} · ${e.start}–${e.ende} Uhr`;
+
+      const container = document.getElementById('reassignButtons');
+      container.innerHTML = MITARBEITER.map(m => `
+        <button onclick="performReassign('${m.id}')"
+          class="w-full py-3 px-4 rounded-2xl border border-slate-200 hover:border-sky-400 hover:bg-sky-50 font-bold text-slate-800 flex items-center justify-between transition-colors">
+          <span>${m.name}</span>
+          <span class="text-xs text-sky-600 font-semibold">${m.id === e.mitarbeiter_id ? 'Aktuell eingeteilt' : 'Zuweisen →'}</span>
+        </button>
+      `).join('');
+
+      document.getElementById('reassignModal').classList.remove('hidden');
+    }
+
+    function closeReassignModal() {
+      document.getElementById('reassignModal').classList.add('hidden');
+      reassignTargetId = null;
+    }
+
+    function performReassign(newWorkerId) {
+      const e = state.einsaetze.find(x => x.id === reassignTargetId);
+      if (!e) return;
+      e.mitarbeiter_id = newWorkerId;
+      e.status = 'ausstehend';
+      addLog(`Leitung hat Einsatz am ${formatShortDate(e.datum)} (${e.start}–${e.ende}, ${e.standort}) neu an ${getWorkerName(newWorkerId)} zugewiesen.`);
+      saveState();
+      closeReassignModal();
+      render();
+      showToast(`Neu zugewiesen an ${getWorkerName(newWorkerId)}.`);
+    }
+
+    // Protokoll auf-/zuklappen
+    function toggleLog() {
+      logOpen = !logOpen;
+      document.getElementById('logPanel').classList.toggle('hidden', !logOpen);
+      document.getElementById('logChevron').style.transform = logOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+
+    // Demo zurücksetzen
+    function openResetModal() {
+      document.getElementById('resetModal').classList.remove('hidden');
+    }
+    function closeResetModal() {
+      document.getElementById('resetModal').classList.add('hidden');
+    }
+    function confirmReset() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = getDefaultState();
+      closeResetModal();
+      render();
+      showToast('Demo wurde zurückgesetzt.');
+    }
+
+    // =========================================================================
+    // 5. RENDERING
+    // =========================================================================
+    function render() {
+      // Rollen-Buttons stylen
+      const btnW = document.getElementById('btnRoleWorker');
+      const btnL = document.getElementById('btnRoleLead');
+      if (state.role === 'putzkraft') {
+        btnW.className = 'py-2.5 px-3 rounded-xl text-sm font-bold bg-white text-sky-700 shadow-sm transition-all flex items-center justify-center gap-1.5';
+        btnL.className = 'py-2.5 px-3 rounded-xl text-sm font-semibold text-white/85 hover:bg-white/10 transition-all flex items-center justify-center gap-1.5';
+      } else {
+        btnL.className = 'py-2.5 px-3 rounded-xl text-sm font-bold bg-white text-sky-700 shadow-sm transition-all flex items-center justify-center gap-1.5';
+        btnW.className = 'py-2.5 px-3 rounded-xl text-sm font-semibold text-white/85 hover:bg-white/10 transition-all flex items-center justify-center gap-1.5';
+      }
+
+      // Personen-Auswahl
+      const wrap = document.getElementById('workerSelectorWrap');
+      wrap.classList.toggle('hidden', state.role !== 'putzkraft');
+      const sel = document.getElementById('workerSelect');
+      sel.innerHTML = MITARBEITER.map(m =>
+        `<option value="${m.id}" ${m.id === state.currentWorkerId ? 'selected' : ''}>${m.name}</option>`
+      ).join('');
+
+      // Filter-Tabs
+      document.querySelectorAll('.filter-tab').forEach(btn => {
+        const active = btn.dataset.filter === state.filter;
+        btn.className = active
+          ? 'filter-tab py-2 rounded-xl text-sm font-bold bg-white text-slate-900 shadow-sm transition-all'
+          : 'filter-tab py-2 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all';
+      });
+
+      // Gefilterte Einsätze
+      const filtered = sortEinsaetze(
+        state.einsaetze.filter(e => state.filter === 'Alle' || e.standort === state.filter)
+      );
+
+      const main = document.getElementById('mainContent');
+      main.innerHTML = state.role === 'putzkraft'
+        ? renderWorkerView(filtered)
+        : renderLeadView(filtered);
+
+      // Protokoll rendern
+      document.getElementById('logCountBadge').textContent = state.protokoll.length;
+      const logPanel = document.getElementById('logPanel');
+      if (state.protokoll.length === 0) {
+        logPanel.innerHTML = `<div class="p-4 text-sm text-slate-400 text-center">Noch keine Einträge vorhanden.</div>`;
+      } else {
+        logPanel.innerHTML = state.protokoll.map(p => `
+          <div class="px-4 py-2.5 text-sm">
+            <p class="text-slate-800 font-medium leading-snug">${p.text}</p>
+            <p class="text-xs text-slate-400 mt-0.5">${p.zeit}</p>
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderWorkerView(filtered) {
+      const openShifts = filtered.filter(e => e.status === 'krank_gesucht');
+      const myShifts = filtered.filter(e => e.mitarbeiter_id === state.currentWorkerId && e.status !== 'krank_gesucht');
+      const otherShifts = filtered.filter(e => e.mitarbeiter_id !== state.currentWorkerId && (e.status === 'bestaetigt' || e.status === 'ausstehend'));
+
+      let html = '';
+
+      // 1. Offene Einsätze (Einspringen)
+      if (openShifts.length > 0) {
+        html += `
+          <section>
+            <div class="flex items-center gap-2 mb-2.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-orange-600 animate-pulse"></span>
+              <h2 class="text-sm font-extrabold text-orange-800 uppercase tracking-wide">Offene Einsätze (Einspringen)</h2>
+            </div>
+            <div class="space-y-3">
+              ${openShifts.map(e => `
+                <article class="bg-gradient-to-br from-orange-50 to-rose-50 border-2 border-orange-400 rounded-2xl p-4 shadow-sm">
+                  <div class="flex items-center justify-between gap-2 mb-2">
+                    <span class="text-xs font-bold uppercase tracking-wide text-orange-700 bg-orange-100 px-2.5 py-1 rounded-full">
+                      ${e.standort}
+                    </span>
+                    <span class="text-xs font-bold bg-orange-600 text-white px-2.5 py-1 rounded-full">
+                      Einspringen gesucht!
+                    </span>
+                  </div>
+                  <div class="text-lg font-extrabold text-slate-900">${formatDateDE(e.datum)}</div>
+                  <div class="text-base font-bold text-slate-700 mt-0.5">⏰ ${e.start} – ${e.ende} Uhr</div>
+                  ${e.notiz ? `<p class="text-xs text-slate-600 mt-1.5">📝 ${e.notiz}</p>` : ''}
+                  <p class="text-xs text-orange-800 mt-2">Bisher eingeteilt: <strong>${getWorkerName(e.mitarbeiter_id)}</strong></p>
+                  <button onclick="takeOverShift('${e.id}')"
+                    class="w-full mt-3 py-3 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-[0.99] text-white font-bold text-sm shadow-md transition-all">
+                    Ich springe ein
+                  </button>
+                </article>
+              `).join('')}
+            </div>
+          </section>
+        `;
+      }
+
+      // 2. Meine zugewiesenen Einsätze
+      html += `
+        <section>
+          <h2 class="text-sm font-extrabold text-slate-700 uppercase tracking-wide mb-2.5">
+            Meine Einsätze (${getWorkerName(state.currentWorkerId)})
+          </h2>
+          ${myShifts.length === 0
+            ? `<div class="bg-white border border-slate-200 rounded-2xl p-5 text-center text-sm text-slate-500">Keine zugewiesenen Einsätze in diesem Filter.</div>`
+            : `<div class="space-y-3">
+                ${myShifts.map(e => {
+                  const badge = getStatusBadge(e.status);
+                  return `
+                    <article class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                      <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-100 px-2.5 py-1 rounded-full">
+                          ${e.standort}
+                        </span>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge.cls}">
+                          ${badge.label}
+                        </span>
+                      </div>
+                      <div class="text-lg font-extrabold text-slate-900">${formatDateDE(e.datum)}</div>
+                      <div class="text-base font-bold text-slate-700 mt-0.5">⏰ ${e.start} – ${e.ende} Uhr</div>
+                      ${e.notiz ? `<p class="text-xs text-slate-500 mt-1.5">📝 ${e.notiz}</p>` : ''}
+
+                      ${e.status === 'ausstehend' ? `
+                        <div class="grid grid-cols-2 gap-2.5 mt-3.5">
+                          <button onclick="confirmShift('${e.id}')"
+                            class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition-colors">
+                            ✓ Ja, ich kann
+                          </button>
+                          <button onclick="declineShift('${e.id}')"
+                            class="py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm transition-colors">
+                            Passt mir nicht
+                          </button>
+                        </div>
+                      ` : ''}
+
+                      ${e.status === 'bestaetigt' ? `
+                        <button onclick="reportSick('${e.id}')"
+                          class="w-full mt-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-sm transition-colors">
+                          Krank melden / Abgeben
+                        </button>
+                      ` : ''}
+
+                      ${e.status === 'abgelehnt' ? `
+                        <p class="text-xs text-slate-500 mt-3 bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                          Du hast diesen Einsatz abgelehnt. Die Leitung kann ihn neu zuweisen.
+                        </p>
+                      ` : ''}
+                    </article>
+                  `;
+                }).join('')}
+              </div>`
+          }
+        </section>
+      `;
+
+      // 3. Kompakte Übersicht über die übrigen belegten Einsätze im Bad
+      html += `
+        <section>
+          <h2 class="text-sm font-extrabold text-slate-700 uppercase tracking-wide mb-2.5">
+            Übrige belegte Zeiten im Bad
+          </h2>
+          ${otherShifts.length === 0
+            ? `<div class="bg-white border border-slate-200 rounded-2xl p-4 text-center text-xs text-slate-500">Keine weiteren belegten Einsätze in diesem Filter.</div>`
+            : `<div class="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100 shadow-sm overflow-hidden">
+                ${otherShifts.map(e => {
+                  const badge = getStatusBadge(e.status);
+                  return `
+                    <div class="px-4 py-3 flex items-center justify-between gap-2">
+                      <div>
+                        <div class="text-sm font-bold text-slate-800">${e.standort} · ${formatShortDate(e.datum)} (${e.start}–${e.ende})</div>
+                        <div class="text-xs text-slate-500 mt-0.5">Belegt durch <strong>${getWorkerName(e.mitarbeiter_id)}</strong></div>
+                      </div>
+                      <span class="text-[11px] font-bold px-2 py-1 rounded-full border shrink-0 ${badge.cls}">
+                        ${badge.label}
+                      </span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`
+          }
+        </section>
+      `;
+
+      return html;
+    }
+
+    function renderLeadView(filtered) {
+      return `
+        <section>
+          <button onclick="openCreateModal()"
+            class="w-full py-3.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2">
+            <span class="text-lg leading-none">＋</span> Neuen Einsatz anlegen
+          </button>
+        </section>
+
+        <section>
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-sm font-extrabold text-slate-700 uppercase tracking-wide">Alle Einsätze (${filtered.length})</h2>
+          </div>
+
+          ${filtered.length === 0
+            ? `<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-sm text-slate-500">Keine Einsätze für diesen Filter gefunden.</div>`
+            : `<div class="space-y-3">
+                ${filtered.map(e => {
+                  const badge = getStatusBadge(e.status);
+                  return `
+                    <article class="bg-white border ${e.status === 'krank_gesucht' ? 'border-orange-300 ring-1 ring-orange-200' : 'border-slate-200'} rounded-2xl p-4 shadow-sm">
+                      <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-100 px-2.5 py-1 rounded-full">
+                          ${e.standort}
+                        </span>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge.cls}">
+                          ${badge.label}
+                        </span>
+                      </div>
+
+                      <div class="flex items-baseline justify-between gap-2">
+                        <div class="text-base font-extrabold text-slate-900">${formatDateDE(e.datum)}</div>
+                        <div class="text-sm font-bold text-slate-700">${e.start}–${e.ende}</div>
+                      </div>
+
+                      <div class="text-sm text-slate-600 mt-1">
+                        Putzkraft: <strong class="text-slate-900">${getWorkerName(e.mitarbeiter_id)}</strong>
+                      </div>
+                      ${e.notiz ? `<p class="text-xs text-slate-500 mt-1">📝 ${e.notiz}</p>` : ''}
+
+                      <div class="flex gap-2 mt-3 pt-3 border-t border-slate-100">
+                        <button onclick="openReassignModal('${e.id}')"
+                          class="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition-colors">
+                          Neu zuweisen
+                        </button>
+                        ${e.status !== 'krank_gesucht' ? `
+                          <button onclick="reportSick('${e.id}')"
+                            class="flex-1 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 font-bold text-xs transition-colors">
+                            Für alle freigeben
+                          </button>
+                        ` : ''}
+                      </div>
+                    </article>
+                  `;
+                }).join('')}
+              </div>`
+          }
+        </section>
+      `;
+    }
+
+    // Initiales Rendern
+    render();
+  </script>
+</body>
+</html>
