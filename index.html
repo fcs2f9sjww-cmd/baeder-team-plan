@@ -24,7 +24,6 @@
     }
     .animate-slide-up { animation: slideUp 0.2s ease-out forwards; }
 
-    /* Smartphone-Modal sauber im sichtbaren Bereich halten (auch nach Zoom & mit Tastatur) */
     .mobile-sheet-backdrop {
       align-items: flex-start;
       padding-top: max(12px, env(safe-area-inset-top));
@@ -47,7 +46,6 @@
       transform: translate3d(0, 0, 0);
     }
 
-    /* Animation beim Klick auf "Ich springe ein": erst zusammenziehen, dann am Standort landen */
     .shift-card {
       transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
                   opacity 0.28s ease,
@@ -156,11 +154,11 @@
     <!-- App-Hauptbereich (nach Anmeldung sichtbar) -->
     <div id="appShell" class="flex-1 flex flex-col">
 
-    <div id="drawerBackdrop" onclick="closeDrawer()"
-      class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
+      <div id="drawerBackdrop" onclick="closeDrawer()"
+        class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
 
-    <aside id="sideDrawer"
-      class="fixed top-0 left-0 bottom-0 z-50 w-72 max-w-[82vw] bg-white shadow-2xl border-r border-slate-200 flex flex-col justify-between transform -translate-x-full transition-transform duration-300 ease-out">
+      <aside id="sideDrawer"
+        class="fixed top-0 left-0 bottom-0 z-50 w-72 max-w-[82vw] bg-white shadow-2xl border-r border-slate-200 flex flex-col justify-between transform -translate-x-full transition-transform duration-300 ease-out">
         <div>
           <div class="bg-gradient-to-br from-sky-600 to-cyan-700 text-white px-5 pt-6 pb-5 flex items-center justify-between">
             <div>
@@ -173,7 +171,6 @@
             </button>
           </div>
 
-          <!-- Menüpunkte untereinander -->
           <nav class="p-3.5 space-y-2">
             <button type="button" id="menuItemPutzkraft" onclick="selectViewFromDrawer('putzkraft')"
               class="w-full px-4 py-3.5 rounded-2xl text-left font-bold text-sm flex items-center justify-between transition-all cursor-pointer">
@@ -216,25 +213,23 @@
           </nav>
         </div>
 
-        <!-- Unten im Drawer: Abmelden & Demo zurücksetzen -->
         <div class="p-4 border-t border-slate-100 bg-slate-50/70 space-y-2">
-        <button type="button" onclick="closeDrawer(); logoutUser();"
-          class="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
-          <span>🚪</span>
-          <span id="txtDrawerLogout">Abmelden</span>
-        </button>
-        <button type="button" onclick="closeDrawer(); openResetModal();"
-          class="w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
-          <span>🔄</span>
-          <span id="txtDrawerReset">Demo zurücksetzen</span>
-        </button>
-      </div>
-    </aside>
+          <button type="button" onclick="closeDrawer(); logoutUser();"
+            class="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+            <span>🚪</span>
+            <span id="txtDrawerLogout">Abmelden</span>
+          </button>
+          <button type="button" onclick="closeDrawer(); openResetModal();"
+            class="w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+            <span>🔄</span>
+            <span id="txtDrawerReset">Demo zurücksetzen</span>
+          </button>
+        </div>
+      </aside>
 
-    <header class="bg-gradient-to-br from-sky-600 to-cyan-700 text-white px-4 pt-5 pb-5 rounded-b-3xl shadow-md">
+      <header class="bg-gradient-to-br from-sky-600 to-cyan-700 text-white px-4 pt-5 pb-5 rounded-b-3xl shadow-md">
         <div class="flex items-start justify-between gap-2.5">
           <div class="flex items-start gap-2.5">
-            <!-- Hamburger-Button (3 Striche oben links) -->
             <button type="button" onclick="openDrawer()" aria-label="Menü öffnen"
               class="mt-0.5 w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-95 text-white flex flex-col items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer">
               <span class="w-5 h-0.5 bg-white rounded-full"></span>
@@ -257,7 +252,6 @@
             </div>
           </div>
 
-          <!-- Sprachauswahl (4 Sprachen) -->
           <div class="shrink-0">
             <label for="langSelect" class="sr-only">Sprache</label>
             <select id="langSelect" onchange="setLanguage(this.value)"
@@ -270,17 +264,16 @@
           </div>
         </div>
 
-        <!-- Personen-Auswahl -->
         <div id="workerSelectorWrap" class="mt-3.5 flex items-center justify-between bg-white/15 backdrop-blur-xs rounded-2xl px-3.5 py-2">
-        <span id="txtLoggedInAs" class="text-xs font-semibold text-sky-100 uppercase tracking-wide">Angemeldet als:</span>
-        <span id="loggedInWorkerBadge"
-          class="bg-white text-slate-800 text-sm font-bold rounded-xl px-3 py-1.5 shadow-sm">
-          Anna
-        </span>
-      </div>
-    </header>
+          <span id="txtLoggedInAs" class="text-xs font-semibold text-sky-100 uppercase tracking-wide">Angemeldet als:</span>
+          <span id="loggedInWorkerBadge"
+            class="bg-white text-slate-800 text-sm font-bold rounded-xl px-3 py-1.5 shadow-sm">
+            Anna
+          </span>
+        </div>
+      </header>
 
-    <div id="locationFilterWrap" class="px-4 pt-4">
+      <div id="locationFilterWrap" class="px-4 pt-4">
         <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-3 gap-1">
           <button type="button" data-filter="Alle" onclick="setFilter('Alle')"
             class="filter-tab py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer">Alle</button>
@@ -291,10 +284,8 @@
         </div>
       </div>
 
-      <!-- Hauptinhalt (dynamisch gerendert) -->
       <main id="mainContent" class="flex-1 px-4 py-4 space-y-5 overflow-y-auto"></main>
 
-      <!-- Aufklappbares Änderungsprotokoll -->
       <section class="px-4 pb-3">
         <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
           <button type="button" onclick="toggleLog()" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer">
@@ -309,20 +300,19 @@
         </div>
       </section>
 
-      <!-- Footer -->
       <footer class="px-4 pb-6 pt-1 text-center">
-      <p id="txtFooterNote" class="text-xs text-slate-400 mb-1">Änderungen werden lokal im Browser gespeichert.</p>
-      <div class="flex items-center justify-center gap-3">
-        <button type="button" onclick="logoutUser()" id="txtFooterLogout"
-          class="text-xs font-semibold text-slate-600 hover:text-slate-800 underline underline-offset-2 p-2 cursor-pointer">
-          Abmelden
-        </button>
-        <button type="button" onclick="openResetModal()" id="txtFooterReset"
-          class="text-xs font-semibold text-rose-600 hover:text-rose-700 underline underline-offset-2 p-2 cursor-pointer">
-          Demo zurücksetzen
-        </button>
-      </div>
-    </footer>
+        <p id="txtFooterNote" class="text-xs text-slate-400 mb-1">Änderungen werden lokal im Browser gespeichert.</p>
+        <div class="flex items-center justify-center gap-3">
+          <button type="button" onclick="logoutUser()" id="txtFooterLogout"
+            class="text-xs font-semibold text-slate-600 hover:text-slate-800 underline underline-offset-2 p-2 cursor-pointer">
+            Abmelden
+          </button>
+          <button type="button" onclick="openResetModal()" id="txtFooterReset"
+            class="text-xs font-semibold text-rose-600 hover:text-rose-700 underline underline-offset-2 p-2 cursor-pointer">
+            Demo zurücksetzen
+          </button>
+        </div>
+      </footer>
 
     </div>
 
@@ -425,7 +415,7 @@
       </div>
     </div>
 
-    <!-- Modal: Bestätigung mit Ja / Nein (Krank melden) -->
+    <!-- Modal: Bestätigung mit Ja / Nein -->
     <div id="confirmActionModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div class="bg-white w-full max-w-[380px] rounded-3xl shadow-2xl p-5 text-center animate-slide-up">
         <div id="confirmActionIcon" class="text-3xl mb-2">⚠️</div>
@@ -551,6 +541,53 @@
       </div>
     </div>
 
+    <!-- Modal: Urlaub eintragen -->
+    <div id="vacationModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex justify-center mobile-sheet-backdrop">
+      <div class="bg-white w-full max-w-[440px] rounded-3xl shadow-2xl p-5 animate-slide-up mobile-sheet-card space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 id="txtVacationModalTitle" class="text-lg font-extrabold text-slate-900">Urlaub eintragen</h2>
+            <p id="txtVacationModalSubtitle" class="text-xs text-slate-500 mt-0.5">Wähle Start- und Enddatum für deinen Urlaub.</p>
+          </div>
+          <button type="button" onclick="closeVacationModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold flex items-center justify-center cursor-pointer">✕</button>
+        </div>
+
+        <form id="vacationForm" onsubmit="handleVacationSubmit(event)" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label id="txtLabelVacationStart" for="vacationStart" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Von</label>
+              <input type="date" id="vacationStart" required
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </div>
+            <div>
+              <label id="txtLabelVacationEnd" for="vacationEnd" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Bis</label>
+              <input type="date" id="vacationEnd" required
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </div>
+          </div>
+
+          <div>
+            <label id="txtLabelVacationNote" for="vacationNote" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Notiz (optional)</label>
+            <input type="text" id="vacationNote"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+
+          <div id="vacationError" class="hidden bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-2.5 text-xs font-bold"></div>
+
+          <div class="flex gap-2.5 pt-1">
+            <button type="button" onclick="closeVacationModal()" id="txtBtnCancelVacation"
+              class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200 cursor-pointer">
+              Abbrechen
+            </button>
+            <button type="submit" id="txtBtnSaveVacation"
+              class="flex-[1.5] py-3 rounded-2xl bg-teal-600 text-white font-bold text-sm shadow-md hover:bg-teal-700 cursor-pointer">
+              Urlaub speichern
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
   </div>
 
   <script>
@@ -591,9 +628,6 @@
         logEmpty: 'Noch keine Einträge vorhanden.',
         footerNote: 'Änderungen werden lokal im Browser gespeichert.',
         footerReset: 'Demo zurücksetzen',
-        statusConfirmed: 'Bestätigt',
-        statusPending: 'Ausstehend',
-        statusDeclined: 'Abgelehnt',
         statusSick: 'Einspringen gesucht!',
         openShiftsTitle: 'Offene Einsätze (Einspringen)',
         assignedWorkerLabel: 'Bisher eingeteilt:',
@@ -661,13 +695,37 @@
         btnApplyOcr: 'In Plan übernehmen',
         ocrRowSelected: 'Übernehmen',
         ocrImportedToast: '📷 {count} Schicht(en) aus dem Plan-Foto übernommen.',
+        errOcrTime: 'Zeile {row}: Endzeit muss nach Startzeit liegen.',
         errOcrOverlap: 'Zeile {row}: Überschneidung im {pool} mit {worker} ({start}–{end}).',
         leadOverviewTitle: 'Tagesübersicht (Leitung)',
-        leadOverviewHint: 'Wer arbeitet heute wann & wo und welche Einsätze sind offen?',
+        leadOverviewHint: 'Wer arbeitet wann & wo und welche Einsätze sind offen?',
         leadOpenNeededBadge: 'Offen / Fehlt: {count}',
         leadAllCoveredBadge: 'Alle besetzt',
         leadNoShiftsDay: 'An diesem Tag sind keine Einsätze erfasst.',
         leadMonthAllTitle: 'Monatskalender aller Schichten',
+        btnAddVacation: 'Urlaub eintragen',
+        vacationModalTitle: 'Urlaub eintragen',
+        vacationModalSubtitle: 'Wähle Start- und Enddatum für deinen Urlaub.',
+        labelVacationStart: 'Von',
+        labelVacationEnd: 'Bis',
+        labelVacationNote: 'Notiz (optional)',
+        placeholderVacationNote: 'z. B. Winterurlaub / Familie',
+        btnSaveVacation: 'Urlaub speichern',
+        errVacationEndBeforeStart: 'Das Enddatum darf nicht vor dem Startdatum liegen.',
+        toastVacationSaved: '🌴 Urlaub ({start} – {end}) für {worker} eingetragen.',
+        logVacationAdded: '{actor} hat Urlaub von {start} bis {end} eingetragen.',
+        vacationBadge: '🌴 Urlaub',
+        vacationDayInfo: '{name} ist an diesem Tag im Urlaub.',
+        vacationRequestSentToast: '🌴 Urlaubsanfrage ({start} – {end}) an die Leitung gesendet.',
+        vacationRequestLog: '{actor} hat Urlaub ({start} – {end}) angefragt (wartet auf Bestätigung durch Leitung).',
+        vacationApprovedToast: '✅ Urlaub für {worker} ({start} – {end}) bestätigt!',
+        vacationRejectedToast: 'Urlaubsanfrage abgelehnt.',
+        vacationApprovedLog: '{actor} hat Urlaub von {worker} ({start} – {end}) bestätigt.',
+        vacationRejectedLog: '{actor} hat Urlaubsanfrage von {worker} ({start} – {end}) abgelehnt.',
+        vacationRequestLabel: 'Urlaubsanfrage',
+        vacationPendingNotice: '⏳ {name} hat Urlaub ({start} – {end}) angefragt – wartet auf Bestätigung durch die Leitung.',
+        btnApproveVacation: '✓ Bestätigen',
+        btnRejectVacation: 'Ablehnen',
         confirmActionTitle: 'Aktion wirklich ausführen?',
         confirmSickText: 'Möchtest du dich für den Einsatz am {date} ({start}–{end}) im {pool} wirklich krank melden?',
         confirmTakeOverText: 'Möchtest du für {worker} am {date} von {start} bis {end} im {pool} einspringen?',
@@ -728,9 +786,6 @@
         logEmpty: 'No entries recorded yet.',
         footerNote: 'Changes are saved locally in your browser.',
         footerReset: 'Reset Demo',
-        statusConfirmed: 'Confirmed',
-        statusPending: 'Pending',
-        statusDeclined: 'Declined',
         statusSick: 'Cover needed!',
         openShiftsTitle: 'Open Shifts (Cover Needed)',
         assignedWorkerLabel: 'Currently assigned:',
@@ -798,6 +853,7 @@
         btnApplyOcr: 'Import to Roster',
         ocrRowSelected: 'Import',
         ocrImportedToast: '📷 Imported {count} shift(s) from roster photo.',
+        errOcrTime: 'Row {row}: End time must be after start time.',
         errOcrOverlap: 'Row {row}: Overlap at {pool} with {worker} ({start}–{end}).',
         leadOverviewTitle: 'Daily Overview (Management)',
         leadOverviewHint: 'Who works when & where, and which shifts need cover?',
@@ -805,6 +861,29 @@
         leadAllCoveredBadge: 'All covered',
         leadNoShiftsDay: 'No shifts scheduled for this day.',
         leadMonthAllTitle: 'Monthly Calendar of All Shifts',
+        btnAddVacation: 'Enter Vacation',
+        vacationModalTitle: 'Enter Vacation',
+        vacationModalSubtitle: 'Select start and end dates for your vacation.',
+        labelVacationStart: 'From',
+        labelVacationEnd: 'To',
+        labelVacationNote: 'Note (optional)',
+        placeholderVacationNote: 'e.g. Winter trip / family',
+        btnSaveVacation: 'Save Vacation',
+        errVacationEndBeforeStart: 'End date cannot be before start date.',
+        toastVacationSaved: '🌴 Vacation ({start} – {end}) recorded for {worker}.',
+        logVacationAdded: '{actor} recorded vacation from {start} to {end}.',
+        vacationBadge: '🌴 Vacation',
+        vacationDayInfo: '{name} is on vacation on this day.',
+        vacationRequestSentToast: '🌴 Vacation request ({start} – {end}) sent to management.',
+        vacationRequestLog: '{actor} requested vacation ({start} – {end}) (awaiting management approval).',
+        vacationApprovedToast: '✅ Vacation for {worker} ({start} – {end}) approved!',
+        vacationRejectedToast: 'Vacation request declined.',
+        vacationApprovedLog: '{actor} approved vacation for {worker} ({start} – {end}).',
+        vacationRejectedLog: '{actor} declined vacation request for {worker} ({start} – {end}).',
+        vacationRequestLabel: 'Vacation Request',
+        vacationPendingNotice: '⏳ {name} requested vacation ({start} – {end}) – awaiting management approval.',
+        btnApproveVacation: '✓ Approve',
+        btnRejectVacation: 'Decline',
         confirmActionTitle: 'Confirm this action?',
         confirmSickText: 'Do you really want to call in sick for the shift on {date} ({start}–{end}) at {pool}?',
         confirmTakeOverText: 'Do you want to cover for {worker} on {date} from {start} to {end} at {pool}?',
@@ -865,9 +944,6 @@
         logEmpty: 'Нема евидентирано промени.',
         footerNote: 'Промените се зачувуваат локално во прелистувачот.',
         footerReset: 'Ресетирај демо',
-        statusConfirmed: 'Потврдено',
-        statusPending: 'На чекање',
-        statusDeclined: 'Одбиено',
         statusSick: 'Се бара замена!',
         openShiftsTitle: 'Слободни смени (Замена)',
         assignedWorkerLabel: 'Моментално доделено:',
@@ -935,6 +1011,7 @@
         btnApplyOcr: 'Внеси во планот',
         ocrRowSelected: 'Внеси',
         ocrImportedToast: '📷 Внесени се {count} смени од фото.',
+        errOcrTime: 'Ред {row}: Крајното време мора да биде по почетното време.',
         errOcrOverlap: 'Ред {row}: Преклопување во {pool} со {worker} ({start}–{end}).',
         leadOverviewTitle: 'Дневен преглед (Раководство)',
         leadOverviewHint: 'Кој работи кога и каде и кои смени се слободни?',
@@ -942,6 +1019,29 @@
         leadAllCoveredBadge: 'Сите се покриени',
         leadNoShiftsDay: 'Нема закажани смени за овој ден.',
         leadMonthAllTitle: 'Месечен календар на сите смени',
+        btnAddVacation: 'Внеси одмор',
+        vacationModalTitle: 'Внеси одмор',
+        vacationModalSubtitle: 'Изберете почетен и краен датум за одморот.',
+        labelVacationStart: 'Од',
+        labelVacationEnd: 'До',
+        labelVacationNote: 'Белешка (опционално)',
+        placeholderVacationNote: 'напр. Зимен одмор / семејство',
+        btnSaveVacation: 'Зачувај одмор',
+        errVacationEndBeforeStart: 'Крајниот датум не може да биде пред почетниот датум.',
+        toastVacationSaved: '🌴 Одморот ({start} – {end}) за {worker} е евидентиран.',
+        logVacationAdded: '{actor} внесе одмор од {start} до {end}.',
+        vacationBadge: '🌴 Одмор',
+        vacationDayInfo: '{name} е на одмор на овој ден.',
+        vacationRequestSentToast: '🌴 Барањето за одмор ({start} – {end}) е испратено до раководството.',
+        vacationRequestLog: '{actor} побара одмор ({start} – {end}) (чека потврда од раководство).',
+        vacationApprovedToast: '✅ Одморот за {worker} ({start} – {end}) е потврден!',
+        vacationRejectedToast: 'Барањето за одмор е одбиено.',
+        vacationApprovedLog: '{actor} го потврди одморот на {worker} ({start} – {end}).',
+        vacationRejectedLog: '{actor} го одби барањето за одмор на {worker} ({start} – {end}).',
+        vacationRequestLabel: 'Барање за одмор',
+        vacationPendingNotice: '⏳ {name} побара одмор ({start} – {end}) – чека потврда од раководство.',
+        btnApproveVacation: '✓ Потврди',
+        btnRejectVacation: 'Одбиј',
         confirmActionTitle: 'Дали навистина да се изврши акцијата?',
         confirmSickText: 'Дали навистина сакате да пријавите болест за смената на {date} ({start}–{end}) во {pool}?',
         confirmTakeOverText: 'Дали сакате да замените за {worker} на {date} од {start} до {end} во {pool}?',
@@ -1002,9 +1102,6 @@
         logEmpty: 'Записей пока нет.',
         footerNote: 'Изменения сохраняются локально в браузере.',
         footerReset: 'Сбросить демо',
-        statusConfirmed: 'Подтверждено',
-        statusPending: 'Ожидает',
-        statusDeclined: 'Отклонено',
         statusSick: 'Нужна замена!',
         openShiftsTitle: 'Свободные смены (Замена)',
         assignedWorkerLabel: 'Назначено:',
@@ -1072,13 +1169,37 @@
         btnApplyOcr: 'Внести в график',
         ocrRowSelected: 'Внести',
         ocrImportedToast: '📷 Внесено смен из фото: {count}.',
+        errOcrTime: 'Строка {row}: Время окончания должно быть позже времени начала.',
         errOcrOverlap: 'Строка {row}: Пересечение в {pool} с {worker} ({start}–{end}).',
         leadOverviewTitle: 'Дневной обзор (Руководство)',
         leadOverviewHint: 'Кто работает когда и где, и какие смены требуют замены?',
         leadOpenNeededBadge: 'Свободно / Нужна замена: {count}',
         leadAllCoveredBadge: 'Все закрыты',
         leadNoShiftsDay: 'На этот день смен нет.',
-        leadMonthAllTitle: 'Месячный календарь всех смен',
+        leadMonthAllTitle: 'Месечный календарь всех смен',
+        btnAddVacation: 'Добавить отпуск',
+        vacationModalTitle: 'Добавить отпуск',
+        vacationModalSubtitle: 'Выберите даты начала и окончания отпуска.',
+        labelVacationStart: 'С',
+        labelVacationEnd: 'По',
+        labelVacationNote: 'Заметка (необязательно)',
+        placeholderVacationNote: 'напр. Зимний отпуск / семья',
+        btnSaveVacation: 'Сохранить отпуск',
+        errVacationEndBeforeStart: 'Дата окончания не может быть раньше даты начала.',
+        toastVacationSaved: '🌴 Отпуск ({start} – {end}) для {worker} добавлен.',
+        logVacationAdded: '{actor} добавил отпуск с {start} по {end}.',
+        vacationBadge: '🌴 Отпуск',
+        vacationDayInfo: '{name} в этот день в отпуске.',
+        vacationRequestSentToast: '🌴 Запрос на отпуск ({start} – {end}) отправлен руководству.',
+        vacationRequestLog: '{actor} запросил отпуск ({start} – {end}) (ожидает подтверждения руководства).',
+        vacationApprovedToast: '✅ Отпуск для {worker} ({start} – {end}) подтверждён!',
+        vacationRejectedToast: 'Запрос на отпуск отклонён.',
+        vacationApprovedLog: '{actor} подтвердил отпуск для {worker} ({start} – {end}).',
+        vacationRejectedLog: '{actor} отклонил запрос на отпуск для {worker} ({start} – {end}).',
+        vacationRequestLabel: 'Запрос на отпуск',
+        vacationPendingNotice: '⏳ {name} запросил отпуск ({start} – {end}) – ожидает подтверждения руководства.',
+        btnApproveVacation: '✓ Подтвердить',
+        btnRejectVacation: 'Отклонить',
         confirmActionTitle: 'Выполнить действие?',
         confirmSickText: 'Вы действительно хотите сообщить о болезни на смену {date} ({start}–{end}) в {pool}?',
         confirmTakeOverText: 'Вы хотите выйти на замену за {worker} {date} с {start} до {end} в {pool}?',
@@ -1125,6 +1246,7 @@
         selectedDay: '2026-12-26',
         currentWorkerId: 'anna',
         filter: 'Alle',
+        urlaube: [],
         einsaetze: [
           {
             id: 'e_past_1',
@@ -1224,6 +1346,7 @@
           { id: 'p4', text: 'Leitung hat den Plan für den 25.12. und 26.12. angelegt.', zeit: '24.12.2026, 16:00' }
         ],
         leitungNachrichten: [],
+        urlaubAnfragen: [],
         swapRequests: [],
         teamFilterWorker: 'alle',
         teamFilterPool: 'Alle',
@@ -1244,6 +1367,165 @@
     let recentlyClaimedId = null;
     let claimingShiftId = null;
 
+    function t(key, vars = {}) {
+      const dict = TRANSLATIONS[state.lang] || TRANSLATIONS.de;
+      let str = dict[key] !== undefined ? dict[key] : (TRANSLATIONS.de[key] !== undefined ? TRANSLATIONS.de[key] : key);
+      if (typeof str === 'string') {
+        Object.entries(vars).forEach(([k, v]) => {
+          str = str.replaceAll(`{${k}}`, String(v));
+        });
+      }
+      return str;
+    }
+
+    function isAdminUser() {
+      const m = MITARBEITER.find(x => x.id === state.currentWorkerId);
+      return Boolean(m && m.role === 'admin');
+    }
+
+    function getWorkerName(workerId) {
+      const m = MITARBEITER.find(x => x.id === workerId);
+      return m ? m.name : workerId;
+    }
+
+    function localizePool(standort) {
+      if (standort === 'Hallenbad') return t('poolHallenbad');
+      if (standort === 'Freibad') return t('poolFreibad');
+      return standort;
+    }
+
+    function toMinutes(hhmm) {
+      if (!hhmm || typeof hhmm !== 'string' || !hhmm.includes(':')) return 0;
+      const [h, m] = hhmm.split(':').map(Number);
+      return (h * 60) + (m || 0);
+    }
+
+    function getShiftHours(start, end) {
+      const diff = toMinutes(end) - toMinutes(start);
+      return diff > 0 ? diff / 60 : 0;
+    }
+
+    function formatHours(val) {
+      const rounded = Math.round(val * 100) / 100;
+      return String(rounded).replace('.', ',');
+    }
+
+    function formatShortDate(iso) {
+      if (!iso || typeof iso !== 'string') return '';
+      const parts = iso.split('-');
+      if (parts.length !== 3) return iso;
+      return `${parts[2]}.${parts[1]}.${parts[0]}`;
+    }
+
+    function formatDateLocalized(iso) {
+      if (!iso || typeof iso !== 'string') return '';
+      const parts = iso.split('-');
+      if (parts.length !== 3) return iso;
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      const wd = (t('weekdays') || [])[(d.getDay() + 6) % 7] || '';
+      return `${wd}, ${parts[2]}.${parts[1]}.${parts[0]}`;
+    }
+
+    function nowTimestampDE() {
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yyyy = now.getFullYear();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+      return `${dd}.${mm}.${yyyy}, ${hh}:${min}`;
+    }
+
+    function getStatusBadge(status) {
+      if (status === 'krank_gesucht') {
+        return {
+          label: t('statusSick'),
+          cls: 'bg-orange-100 text-orange-900 border-orange-300'
+        };
+      }
+      return {
+        label: '',
+        cls: 'bg-slate-100 text-slate-700 border-slate-200'
+      };
+    }
+
+    function sortEinsaetze(list) {
+      return [...list].sort((a, b) => {
+        if (a.datum !== b.datum) return a.datum.localeCompare(b.datum);
+        return toMinutes(a.start) - toMinutes(b.start);
+      });
+    }
+
+    function findOverlap(standort, datum, start, end, excludeId = null) {
+      const newStart = toMinutes(start);
+      const newEnd = toMinutes(end);
+      return (state.einsaetze || []).find(e => {
+        if (excludeId && e.id === excludeId) return false;
+        if (e.standort !== standort || e.datum !== datum) return false;
+        const exStart = toMinutes(e.start);
+        const exEnd = toMinutes(e.ende);
+        return newStart < exEnd && newEnd > exStart;
+      }) || null;
+    }
+
+    function addLog(text) {
+      if (!Array.isArray(state.protokoll)) state.protokoll = [];
+      state.protokoll.unshift({
+        id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        text,
+        zeit: nowTimestampDE()
+      });
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('localStorage konnte nicht gespeichert werden:', e);
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2800);
+    }
+
+    function openDrawer() {
+      const backdrop = document.getElementById('drawerBackdrop');
+      const drawer = document.getElementById('sideDrawer');
+      if (backdrop) backdrop.classList.remove('hidden');
+      if (drawer) drawer.classList.remove('-translate-x-full');
+    }
+
+    function closeDrawer() {
+      const backdrop = document.getElementById('drawerBackdrop');
+      const drawer = document.getElementById('sideDrawer');
+      if (backdrop) backdrop.classList.add('hidden');
+      if (drawer) drawer.classList.add('-translate-x-full');
+    }
+
+    function selectViewFromDrawer(viewName) {
+      if ((viewName === 'leitung' || viewName === 'leitung_uebersicht') && !isAdminUser()) {
+        viewName = 'putzkraft';
+      }
+      state.view = viewName;
+      closeDrawer();
+      saveState();
+      render();
+    }
+
+    function setCalSubTab(tabName) {
+      state.calSubTab = tabName;
+      saveState();
+      render();
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -1256,6 +1538,8 @@
               ...parsed,
               isAuthenticated: Boolean(parsed.isAuthenticated),
               currentWorkerId: MITARBEITER.some(m => m.id === parsed.currentWorkerId) ? parsed.currentWorkerId : 'anna',
+              urlaube: Array.isArray(parsed.urlaube) ? parsed.urlaube : [],
+              urlaubAnfragen: Array.isArray(parsed.urlaubAnfragen) ? parsed.urlaubAnfragen : [],
               leitungNachrichten: Array.isArray(parsed.leitungNachrichten) ? parsed.leitungNachrichten : [],
               swapRequests: Array.isArray(parsed.swapRequests) ? parsed.swapRequests : []
             };
@@ -1267,203 +1551,163 @@
       return getDefaultState();
     }
 
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (e) {
-        console.warn('localStorage konnte nicht gespeichert werden:', e);
-      }
-    }
-
-    function t(key, vars = {}) {
-      const dict = TRANSLATIONS[state.lang] || TRANSLATIONS.de;
-      let str = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : (TRANSLATIONS.de[key] || key);
-      for (const [k, v] of Object.entries(vars)) {
-        str = str.replaceAll(`{${k}}`, String(v));
-      }
-      return str;
-    }
-
-    function getCurrentUser() {
-      return MITARBEITER.find(x => x.id === state.currentWorkerId) || MITARBEITER[0];
-    }
-
-    function isAdminUser() {
-      return Boolean(state.isAuthenticated) && getCurrentUser().role === 'admin';
-    }
-
-    function getWorkerName(id) {
-      const m = MITARBEITER.find(x => x.id === id);
-      return m ? m.name : 'Unbekannt';
-    }
-
-    function localizePool(pool) {
-      if (pool === 'Hallenbad') return t('poolHallenbad');
-      if (pool === 'Freibad') return t('poolFreibad');
-      return pool || '';
-    }
-
-    function formatDateLocalized(isoDate) {
-      if (!isoDate) return '';
-      const [y, m, d] = isoDate.split('-');
-      let prefix = '';
-      if (isoDate === '2026-12-25') prefix = t('tomorrowPrefix');
-      if (isoDate === '2026-12-26') prefix = t('todayPrefix');
-      return `${prefix}${d}.${m}.${y}`;
-    }
-
-    function formatShortDate(isoDate) {
-      if (!isoDate) return '';
-      const [, m, d] = isoDate.split('-');
-      return `${d}.${m}.`;
-    }
-
-    function toMinutes(timeStr) {
-      const [h, m] = timeStr.split(':').map(Number);
-      return h * 60 + m;
-    }
-
-    function getShiftHours(start, ende) {
-      const diff = toMinutes(ende) - toMinutes(start);
-      return diff > 0 ? diff / 60 : 0;
-    }
-
-    function formatHours(val) {
-      const rounded = Math.round(val * 10) / 10;
-      return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace('.', ',');
-    }
-
-    function nowTimestampDE() {
-      const d = new Date();
-      const pad = n => String(n).padStart(2, '0');
-      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    }
-
-    function addLog(text) {
-      state.protokoll.unshift({
-        id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        text,
-        zeit: nowTimestampDE()
-      });
-    }
-
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.remove('hidden');
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
-    }
-
-    function sortEinsaetze(list) {
-      return [...list].sort((a, b) => {
-        if (a.datum !== b.datum) return a.datum.localeCompare(b.datum);
-        return a.start.localeCompare(b.start);
-      });
-    }
-
-    function findOverlap(standort, datum, start, ende, excludeId = null) {
-      const newS = toMinutes(start);
-      const newE = toMinutes(ende);
-      return state.einsaetze.find(e => {
-        if (e.id === excludeId) return false;
-        if (e.standort !== standort || e.datum !== datum) return false;
-        if (e.status !== 'ausstehend' && e.status !== 'bestaetigt') return false;
-        const existS = toMinutes(e.start);
-        const existE = toMinutes(e.ende);
-        return newS < existE && existS < newE;
-      });
-    }
-
-    function getStatusBadge(status) {
-      switch (status) {
-        case 'krank_gesucht':
-          return { label: t('statusSick'), cls: 'bg-orange-600 text-white border-orange-700' };
-        default:
-          return { label: status, cls: 'bg-slate-100 text-slate-700 border-slate-200' };
-      }
-    }
-
-    function openDrawer() {
-      document.getElementById('drawerBackdrop').classList.remove('hidden');
-      document.getElementById('sideDrawer').classList.remove('-translate-x-full');
-    }
-
-    function closeDrawer() {
-      document.getElementById('sideDrawer').classList.add('-translate-x-full');
-      document.getElementById('drawerBackdrop').classList.add('hidden');
-    }
-
-    function renderLeadOverviewView() {
-      const overviewDay = state.leadOverviewDay || REFERENCE_DATE;
-      const dayShiftsOverview = sortEinsaetze(
-        state.einsaetze.filter(e => e.datum === overviewDay && (state.filter === 'Alle' || e.standort === state.filter))
+    function isWorkerOnVacation(workerId, isoDate) {
+      if (!workerId || !isoDate) return false;
+      return (state.urlaube || []).some(u =>
+        u.mitarbeiter_id === workerId && u.von <= isoDate && isoDate <= u.bis
       );
-      const openNeedCount = dayShiftsOverview.filter(e => e.status === 'krank_gesucht').length;
-
-      return `
-        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3.5">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wide">📊 ${t('leadOverviewTitle')}</h2>
-              <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">${t('leadOverviewHint')}</p>
-            </div>
-            <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full shrink-0 ${
-              openNeedCount > 0 ? 'bg-orange-100 text-orange-800 border border-orange-200' : 'bg-emerald-100 text-emerald-800'
-            }">
-              ${openNeedCount > 0 ? t('leadOpenNeededBadge', { count: openNeedCount }) : t('leadAllCoveredBadge')}
-            </span>
-          </div>
-
-          <div>
-            <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-              ${t('labelDatum')}
-              <input type="date" value="${overviewDay}" onchange="setLeadOverviewDay(this.value)"
-                class="mt-1 w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800" />
-            </label>
-          </div>
-
-          ${dayShiftsOverview.length === 0
-            ? `<p class="text-xs text-slate-500 py-2">${t('leadNoShiftsDay')}</p>`
-            : `<div class="space-y-2">
-                ${dayShiftsOverview.map(s => {
-                  const badge = getStatusBadge(s.status);
-                  const showStatusBadge = s.status === 'krank_gesucht';
-                  return `
-                    <div class="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs">
-                      <div>
-                        <strong class="text-slate-900">${getWorkerName(s.mitarbeiter_id)}</strong>
-                        <span class="text-slate-600"> · ${localizePool(s.standort)} · ${s.start}–${s.ende}</span>
-                      </div>
-                      ${showStatusBadge
-                        ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">${badge.label}</span>`
-                        : ''}
-                    </div>
-                  `;
-                }).join('')}
-              </div>`
-          }
-        </section>
-      `;
     }
 
-    function selectViewFromDrawer(viewName) {
-      if ((viewName === 'leitung' || viewName === 'leitung_uebersicht') && !isAdminUser()) {
-        state.view = 'putzkraft';
-        showToast(t('menuLeitung'));
-        saveState();
-        closeDrawer();
-        render();
+    function getVacationForWorkerOnDate(workerId, isoDate) {
+      if (!workerId || !isoDate) return null;
+      return (state.urlaube || []).find(u =>
+        u.mitarbeiter_id === workerId && u.von <= isoDate && isoDate <= u.bis
+      ) || null;
+    }
+
+    function getPendingVacationForWorkerOnDate(workerId, isoDate) {
+      if (!workerId || !isoDate) return null;
+      return (state.urlaubAnfragen || []).find(req =>
+        req.status === 'pending' &&
+        req.mitarbeiter_id === workerId &&
+        req.von <= isoDate &&
+        isoDate <= req.bis
+      ) || null;
+    }
+
+    function openVacationModal() {
+      const baseDay = state.selectedDay || REFERENCE_DATE;
+      document.getElementById('txtVacationModalTitle').textContent = t('vacationModalTitle');
+      document.getElementById('txtVacationModalSubtitle').textContent = t('vacationModalSubtitle');
+      document.getElementById('txtLabelVacationStart').textContent = t('labelVacationStart');
+      document.getElementById('txtLabelVacationEnd').textContent = t('labelVacationEnd');
+      document.getElementById('txtLabelVacationNote').textContent = t('labelVacationNote');
+      document.getElementById('txtBtnCancelVacation').textContent = t('btnCancel');
+      document.getElementById('txtBtnSaveVacation').textContent = t('btnSaveVacation');
+
+      document.getElementById('vacationStart').value = baseDay;
+      document.getElementById('vacationEnd').value = baseDay;
+      const noteInput = document.getElementById('vacationNote');
+      noteInput.value = '';
+      noteInput.placeholder = t('placeholderVacationNote');
+      document.getElementById('vacationError').classList.add('hidden');
+      document.getElementById('vacationModal').classList.remove('hidden');
+    }
+
+    function closeVacationModal() {
+      document.getElementById('vacationModal').classList.add('hidden');
+    }
+
+    function handleVacationSubmit(event) {
+      event.preventDefault();
+      const von = document.getElementById('vacationStart').value;
+      const bis = document.getElementById('vacationEnd').value;
+      const notiz = document.getElementById('vacationNote').value.trim();
+      const errBox = document.getElementById('vacationError');
+
+      if (!von || !bis || bis < von) {
+        errBox.textContent = t('errVacationEndBeforeStart');
+        errBox.classList.remove('hidden');
         return;
       }
-      state.view = viewName;
+
+      errBox.classList.add('hidden');
+      const targetWorkerId = isAdminUser() ? 'anna' : state.currentWorkerId;
+      const workerName = getWorkerName(targetWorkerId);
+
+      if (!Array.isArray(state.urlaubAnfragen)) state.urlaubAnfragen = [];
+      const requestId = 'urlreq_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const createdAt = nowTimestampDE();
+
+      state.urlaubAnfragen.unshift({
+        id: requestId,
+        mitarbeiter_id: targetWorkerId,
+        von,
+        bis,
+        notiz,
+        status: 'pending',
+        erstelltAm: createdAt
+      });
+
+      if (!Array.isArray(state.leitungNachrichten)) state.leitungNachrichten = [];
+      state.leitungNachrichten.unshift({
+        id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        kind: 'vacation_request',
+        requestId,
+        sender: workerName,
+        workerId: targetWorkerId,
+        von,
+        bis,
+        summary: `${t('vacationRequestLabel')}: ${workerName} (${formatShortDate(von)} – ${formatShortDate(bis)})`,
+        note: notiz,
+        zeit: createdAt,
+        read: false
+      });
+
+      state.calMonthKey = von.slice(0, 7);
+      state.selectedDay = von;
+
+      addLog(t('vacationRequestLog', {
+        actor: workerName,
+        start: formatShortDate(von),
+        end: formatShortDate(bis)
+      }));
+
       saveState();
-      closeDrawer();
+      closeVacationModal();
       render();
+      showToast(t('vacationRequestSentToast', {
+        start: formatShortDate(von),
+        end: formatShortDate(bis)
+      }));
     }
 
-    function setCalSubTab(subTab) {
-      state.calSubTab = subTab;
+    function decideVacationRequest(requestId, approve) {
+      const req = (state.urlaubAnfragen || []).find(r => r.id === requestId);
+      if (!req || req.status !== 'pending') return;
+
+      const workerName = getWorkerName(req.mitarbeiter_id);
+      const startShort = formatShortDate(req.von);
+      const endShort = formatShortDate(req.bis);
+      const actor = t('menuLeitung');
+
+      if (approve) {
+        req.status = 'approved';
+        if (!Array.isArray(state.urlaube)) state.urlaube = [];
+        state.urlaube.unshift({
+          id: 'url_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          mitarbeiter_id: req.mitarbeiter_id,
+          von: req.von,
+          bis: req.bis,
+          notiz: req.notiz || '',
+          erstelltAm: nowTimestampDE()
+        });
+        addLog(t('vacationApprovedLog', {
+          actor,
+          worker: workerName,
+          start: startShort,
+          end: endShort
+        }));
+        showToast(t('vacationApprovedToast', {
+          worker: workerName,
+          start: startShort,
+          end: endShort
+        }));
+      } else {
+        req.status = 'rejected';
+        addLog(t('vacationRejectedLog', {
+          actor,
+          worker: workerName,
+          start: startShort,
+          end: endShort
+        }));
+        showToast(t('vacationRejectedToast'));
+      }
+
+      (state.leitungNachrichten || []).forEach(m => {
+        if (m.requestId === requestId) m.read = true;
+      });
+
       saveState();
       render();
     }
@@ -1487,16 +1731,6 @@
     function setLanguage(lang) {
       state.lang = TRANSLATIONS[lang] ? lang : 'de';
       document.documentElement.lang = state.lang;
-      saveState();
-      render();
-    }
-
-    function setCurrentWorker(workerId) {
-      if (!MITARBEITER.some(m => m.id === workerId)) return;
-      state.currentWorkerId = workerId;
-      if (!isAdminUser() && (state.view === 'leitung' || state.view === 'leitung_uebersicht')) {
-        state.view = 'putzkraft';
-      }
       saveState();
       render();
     }
@@ -2582,70 +2816,80 @@
           ${unreadMessages.length === 0
             ? `<p class="text-xs text-slate-500 py-1">${t('leadInboxEmpty')}</p>`
             : `<div class="space-y-2.5">
-                ${unreadMessages.map(msg => `
+                ${unreadMessages.map(msg => {
+                  const isVacationReq = msg.kind === 'vacation_request' && msg.requestId;
+                  const vacReq = isVacationReq
+                    ? (state.urlaubAnfragen || []).find(r => r.id === msg.requestId && r.status === 'pending')
+                    : null;
+
+                  return `
                   <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/90 space-y-1.5">
                     <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-amber-900">
-                      <span>🔄 ${msg.sender} → ${msg.targetWorker} (${localizePool(msg.standort)})</span>
+                      <span>${isVacationReq
+                        ? `🌴 ${t('vacationRequestLabel')} · ${msg.sender} (${formatShortDate(msg.von)} – ${formatShortDate(msg.bis)})`
+                        : `🔄 ${msg.sender} → ${msg.targetWorker} (${localizePool(msg.standort)})`}</span>
                       <span class="text-amber-700/80 font-semibold">${msg.zeit}</span>
                     </div>
                     <p class="text-xs font-bold text-slate-900">${msg.summary}</p>
                     ${msg.note ? `<p class="text-xs text-slate-700 bg-white/90 border border-amber-200/70 rounded-lg px-2.5 py-1.5 italic">„${msg.note}“</p>` : ''}
-                    <div class="pt-1 flex justify-end">
-                      <button type="button" onclick="markLeadMessageRead('${msg.id}')"
-                        class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer">
-                        ${t('btnMarkRead')}
-                      </button>
+                    <div class="pt-1 flex justify-end gap-2">
+                      ${vacReq
+                        ? `<button type="button" onclick="decideVacationRequest('${vacReq.id}', true)"
+                            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer">
+                            ${t('btnApproveVacation')}
+                          </button>
+                          <button type="button" onclick="decideVacationRequest('${vacReq.id}', false)"
+                            class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs transition-colors cursor-pointer">
+                            ${t('btnRejectVacation')}
+                          </button>`
+                        : `<button type="button" onclick="markLeadMessageRead('${msg.id}')"
+                            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer">
+                            ${t('btnMarkRead')}
+                          </button>`
+                      }
                     </div>
                   </div>
-                `).join('')}
-              </div>`
-          }
-        </section>
-      `;
-
-      const swapApprovalHtml = `
-        <section class="bg-white border ${pendingLeadSwaps.length > 0 ? 'border-indigo-300 ring-1 ring-indigo-200' : 'border-slate-200'} rounded-2xl p-4 shadow-sm">
-          <div class="flex items-center justify-between gap-2 mb-2.5">
-            <div class="flex items-center gap-2">
-              <span class="text-base">🔄</span>
-              <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wide">${t('swapRequestsBoxTitle')}</h2>
-            </div>
-            <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${
-              pendingLeadSwaps.length > 0 ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-600'
-            }">${pendingLeadSwaps.length}</span>
-          </div>
-
-          ${pendingLeadSwaps.length === 0
-            ? `<p class="text-xs text-slate-500 py-1">${t('swapRequestsEmpty')}</p>`
-            : `<div class="space-y-2.5">
-                ${pendingLeadSwaps.map(req => {
-                  const targetShift = state.einsaetze.find(s => s.id === req.targetShiftId);
-                  const offeredShift = req.offeredShiftId ? state.einsaetze.find(s => s.id === req.offeredShiftId) : null;
-                  return `
-                    <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2">
-                      <div class="text-xs font-extrabold text-indigo-950">
-                        ${getWorkerName(req.requesterId)} ↔ ${getWorkerName(req.targetWorkerId)}
-                      </div>
-                      ${targetShift ? `<div class="text-xs text-slate-700">• ${localizePool(targetShift.standort)} · ${formatShortDate(targetShift.datum)} ${targetShift.start}–${targetShift.ende}</div>` : ''}
-                      ${offeredShift ? `<div class="text-xs text-slate-600">• Gegenschicht: ${localizePool(offeredShift.standort)} · ${formatShortDate(offeredShift.datum)} ${offeredShift.start}–${offeredShift.ende}</div>` : ''}
-                      ${req.note ? `<div class="text-xs italic text-slate-700">„${req.note}“</div>` : ''}
-                      <div class="flex gap-2 pt-1">
-                        <button type="button" onclick="decideLeadSwap('${req.id}', true)"
-                          class="flex-1 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer">
-                          ${t('btnApproveLeadSwap')}
-                        </button>
-                        <button type="button" onclick="decideLeadSwap('${req.id}', false)"
-                          class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs cursor-pointer">
-                          ${t('btnRejectLeadSwap')}
-                        </button>
-                      </div>
-                    </div>
-                  `;
+                `;
                 }).join('')}
               </div>`
           }
         </section>
       `;
+
+      const swapApprovalHtml = pendingLeadSwaps.length > 0 ? `
+        <section class="bg-white border border-indigo-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-extrabold text-indigo-950 uppercase tracking-wide">⇄ ${t('swapRequestsBoxTitle')}</h2>
+            <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">${pendingLeadSwaps.length}</span>
+          </div>
+          <div class="space-y-2.5">
+            ${pendingLeadSwaps.map(req => {
+              const targetShift = state.einsaetze.find(s => s.id === req.targetShiftId);
+              const offeredShift = req.offeredShiftId ? state.einsaetze.find(s => s.id === req.offeredShiftId) : null;
+              return `
+                <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2">
+                  <div class="text-xs font-extrabold text-slate-900">
+                    ${getWorkerName(req.requesterId)} ⇄ ${getWorkerName(req.targetWorkerId)}
+                  </div>
+                  ${targetShift ? `<div class="text-xs text-slate-700">${localizePool(targetShift.standort)} · ${formatShortDate(targetShift.datum)} · ${targetShift.start}–${targetShift.ende}</div>` : ''}
+                  ${offeredShift ? `<div class="text-xs text-slate-600">Gegenschicht: ${localizePool(offeredShift.standort)} · ${formatShortDate(offeredShift.datum)} · ${offeredShift.start}–${offeredShift.ende}</div>` : ''}
+                  ${req.note ? `<div class="text-xs italic text-slate-700">„${req.note}“</div>` : ''}
+                  <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="decideLeadSwap('${req.id}', true)"
+                      class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer">
+                      ${t('btnApproveLeadSwap')}
+                    </button>
+                    <button type="button" onclick="decideLeadSwap('${req.id}', false)"
+                      class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs cursor-pointer">
+                      ${t('btnRejectLeadSwap')}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      ` : '';
 
       return `
         ${inboxHtml}
@@ -2712,6 +2956,88 @@
                   `;
                 }).join('')}
               </div>`
+          }
+        </section>
+      `;
+    }
+
+    function renderLeadOverviewView() {
+      const day = state.leadOverviewDay || REFERENCE_DATE;
+      const dayShifts = sortEinsaetze(
+        state.einsaetze.filter(e => e.datum === day && (state.filter === 'Alle' || e.standort === state.filter))
+      );
+      const openCount = dayShifts.filter(s => s.status === 'krank_gesucht').length;
+      const dayVacations = (state.urlaube || []).filter(u => u.von <= day && day <= u.bis);
+
+      return `
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold text-slate-900">${t('leadOverviewTitle')}</h2>
+              <p class="text-xs text-slate-500 mt-0.5">${t('leadOverviewHint')}</p>
+            </div>
+            <span class="text-xs font-extrabold px-2.5 py-1 rounded-full shrink-0 ${
+              openCount > 0
+                ? 'bg-orange-100 text-orange-900 border border-orange-300'
+                : 'bg-emerald-100 text-emerald-900 border border-emerald-200'
+            }">
+              ${openCount > 0 ? t('leadOpenNeededBadge', { count: openCount }) : t('leadAllCoveredBadge')}
+            </span>
+          </div>
+
+          <div>
+            <input type="date" value="${day}" onchange="setLeadOverviewDay(this.value)"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+        </section>
+
+        ${dayVacations.length > 0 ? `
+          <section class="bg-teal-50/80 border border-teal-200 rounded-2xl p-3.5 space-y-1.5">
+            <div class="text-xs font-extrabold text-teal-950">${t('vacationBadge')} (${formatShortDate(day)})</div>
+            ${dayVacations.map(u => `
+              <div class="text-xs text-teal-900 font-semibold">
+                • ${getWorkerName(u.mitarbeiter_id)} (${formatShortDate(u.von)} – ${formatShortDate(u.bis)})${u.notiz ? ` · ${u.notiz}` : ''}
+              </div>
+            `).join('')}
+          </section>
+        ` : ''}
+
+        <section class="space-y-2.5">
+          ${dayShifts.length === 0
+            ? `<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">${t('leadNoShiftsDay')}</div>`
+            : dayShifts.map(s => {
+                const badge = getStatusBadge(s.status);
+                const showStatusBadge = s.status === 'krank_gesucht';
+                return `
+                  <article class="bg-white border ${s.status === 'krank_gesucht' ? 'border-orange-300 bg-orange-50/30' : 'border-slate-200'} rounded-2xl p-3.5 shadow-sm space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-bold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-100 px-2.5 py-0.5 rounded-full">
+                        ${localizePool(s.standort)}
+                      </span>
+                      ${showStatusBadge
+                        ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}">${badge.label}</span>`
+                        : ''}
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-sm font-extrabold text-slate-900">${getWorkerName(s.mitarbeiter_id)}</span>
+                      <span class="text-xs font-bold text-slate-700">⏰ ${s.start} – ${s.ende}</span>
+                    </div>
+                    ${s.notiz ? `<p class="text-xs text-slate-500">📝 ${s.notiz}</p>` : ''}
+                    <div class="pt-2 border-t border-slate-100 flex gap-2">
+                      <button type="button" onclick="openReassignModal('${s.id}')"
+                        class="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs cursor-pointer">
+                        ${t('btnReassign')}
+                      </button>
+                      ${s.status !== 'krank_gesucht' ? `
+                        <button type="button" onclick="reportSick('${s.id}')"
+                          class="flex-1 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 font-bold text-xs cursor-pointer">
+                          ${t('btnReleaseAll')}
+                        </button>
+                      ` : ''}
+                    </div>
+                  </article>
+                `;
+              }).join('')
           }
         </section>
       `;
@@ -2799,6 +3125,9 @@
               ${hasOpenNeed ? `<span class="w-2 h-2 rounded-full bg-orange-500"></span>` : ''}
             </div>
             <div class="space-y-0.5 w-full overflow-hidden">
+              ${(state.urlaube || []).filter(u => u.von <= isoDate && isoDate <= u.bis).map(u =>
+                `<div class="truncate text-[9px] font-bold px-1 py-0.5 rounded-md leading-tight bg-teal-100 text-teal-950 border border-teal-200">${getWorkerName(u.mitarbeiter_id).split(' ')[0]} · ${t('vacationBadge')}</div>`
+              ).join('')}
               ${chipHtml}
             </div>
           </button>
@@ -2913,9 +3242,12 @@
         const isPast = isoDate < REFERENCE_DATE;
         const isSelected = state.selectedDay === isoDate;
         const hasOvertime = dayHrs > 8;
+        const onVacation = isWorkerOnVacation(workerId, isoDate);
 
         let cellStyle = 'bg-slate-50 text-slate-700 border-slate-200/70 hover:bg-slate-100';
-        if (dayHrs > 0) {
+        if (onVacation) {
+          cellStyle = 'bg-teal-100 text-teal-950 border-teal-300 font-bold';
+        } else if (dayHrs > 0) {
           cellStyle = isPast
             ? 'bg-blue-900 text-white border-blue-950 shadow-2xs'
             : 'bg-sky-200/90 text-sky-950 border-sky-300 font-extrabold';
@@ -2924,7 +3256,9 @@
           cellStyle += ' ring-2 ring-amber-400 ring-offset-1';
         }
 
-        const badgeText = dayHrs > 0 ? `${formatHours(dayHrs)}${t('kpiHoursUnit')}` : '';
+        const badgeText = onVacation
+          ? '🌴'
+          : (dayHrs > 0 ? `${formatHours(dayHrs)}${t('kpiHoursUnit')}` : '');
 
         cells.push(`
           <button type="button" onclick="selectCalendarDay('${isoDate}')"
@@ -2941,8 +3275,17 @@
       const selectedDayShifts = sortEinsaetze(
         state.einsaetze.filter(e => e.mitarbeiter_id === workerId && e.datum === activeDay)
       );
+      const activeDayVacation = getVacationForWorkerOnDate(workerId, activeDay);
+      const activeDayPendingVacation = getPendingVacationForWorkerOnDate(workerId, activeDay);
 
       return `
+        <section class="flex justify-end">
+          <button type="button" onclick="openVacationModal()"
+            class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer">
+            🌴 ${t('btnAddVacation')}
+          </button>
+        </section>
+
         <section class="grid grid-cols-3 gap-2">
           <div class="rounded-2xl bg-blue-900 text-white p-3 shadow-sm">
             <div class="text-[11px] font-bold text-blue-200 uppercase tracking-wide">${t('kpiDone')}</div>
@@ -3005,6 +3348,24 @@
             </span>
           </div>
 
+          ${activeDayVacation
+            ? `<div class="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs font-bold text-teal-950">
+                ${t('vacationDayInfo', { name: workerName })} (${formatShortDate(activeDayVacation.von)} – ${formatShortDate(activeDayVacation.bis)})${activeDayVacation.notiz ? ` · ${activeDayVacation.notiz}` : ''}
+              </div>`
+            : ''
+          }
+
+          ${activeDayPendingVacation
+            ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-950">
+                ${t('vacationPendingNotice', {
+                  name: workerName,
+                  start: formatShortDate(activeDayPendingVacation.von),
+                  end: formatShortDate(activeDayPendingVacation.bis)
+                })}${activeDayPendingVacation.notiz ? ` · ${activeDayPendingVacation.notiz}` : ''}
+              </div>`
+            : ''
+          }
+
           ${selectedDayShifts.length === 0
             ? `<p class="text-xs text-slate-500 py-1">${t('noDayShifts', { name: workerName })}</p>`
             : `<div class="space-y-2">
@@ -3031,12 +3392,6 @@
 
     function setLeadOverviewDay(val) {
       state.leadOverviewDay = val || REFERENCE_DATE;
-      saveState();
-      render();
-    }
-
-    function setLeadOverviewMonth(val) {
-      state.leadOverviewMonth = val || '2026-12';
       saveState();
       render();
     }
