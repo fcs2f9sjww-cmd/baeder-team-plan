@@ -3,80 +3,67 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bäder-Team Plan – Hallenbad &amp; Freibad</title>
+  <title>Bäder-Team Plan – Hallenbad & Freibad</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    /* Grundlayout & Touch-Optimierung für mobile und Desktop-Ansichten */
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background-color: #eef2f6;
       -webkit-tap-highlight-color: transparent;
     }
 
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-
-    ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 9999px;
-    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
 
     @keyframes slideUp {
-      from {
-        opacity: 0;
-        transform: translateY(10px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
     }
+    .animate-slide-up { animation: slideUp 0.2s ease-out forwards; }
 
-    .animate-slide-up {
-      animation: slideUp 0.2s ease-out forwards;
-    }
-
-    /* Animation beim Klick auf "Ich springe ein": Zusammenziehen & Einrasten am Standort */
+    /* Animation beim Klick auf "Ich springe ein": erst zusammenziehen, dann am Standort landen */
     .shift-card {
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-                  opacity 0.3s ease,
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.28s ease,
                   box-shadow 0.3s ease,
-                  background-color 0.3s ease;
+                  background-color 0.3s ease,
+                  border-color 0.3s ease;
       will-change: transform, opacity;
     }
 
     .shift-card.is-claiming {
-      transform: scale(0.94);
-      opacity: 0.9;
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.7);
+      transform: scale(0.93);
+      opacity: 0.88;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.65);
     }
 
     .shift-card.is-arriving {
-      animation: cardLand 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+      animation: shiftLand 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.55);
     }
 
-    @keyframes cardLand {
+    @keyframes shiftLand {
       0% {
-        transform: scale(0.95) translateY(-10px);
+        transform: scale(0.95) translateY(-8px);
+        opacity: 0.85;
       }
       65% {
         transform: scale(1.02) translateY(0);
+        opacity: 1;
       }
       100% {
         transform: scale(1) translateY(0);
+        opacity: 1;
       }
     }
 
     @media (prefers-reduced-motion: reduce) {
       .shift-card,
       .shift-card.is-claiming,
-      .shift-card.is-arriving,
-      .animate-slide-up {
+      .shift-card.is-arriving {
         transition: none !important;
         animation: none !important;
         transform: none !important;
@@ -86,51 +73,114 @@
 </head>
 <body class="min-h-screen flex justify-center items-start sm:py-6 sm:px-4 text-slate-800">
 
-  <!-- App Container (reaktiv für Smartphone und Desktop) -->
-  <div class="w-full max-w-[480px] md:max-w-[760px] lg:max-w-[920px] min-h-screen sm:min-h-[840px] bg-slate-50 sm:rounded-3xl sm:shadow-2xl sm:border sm:border-slate-200/80 flex flex-col overflow-hidden relative transition-all">
+  <!-- App Container im Smartphone-Format -->
+  <div class="w-full max-w-[480px] min-h-screen sm:min-h-[840px] bg-slate-50 sm:rounded-3xl sm:shadow-2xl sm:border sm:border-slate-200/80 flex flex-col overflow-hidden relative">
 
-    <!-- Header -->
-    <header class="bg-gradient-to-br from-sky-600 to-cyan-700 text-white px-4 sm:px-6 pt-5 pb-5 rounded-b-3xl shadow-md">
-      <div class="flex items-start justify-between gap-2">
-        <div class="min-w-0">
-          <h1 id="txtAppTitle" class="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">Bäder-Team Plan</h1>
-          <p id="txtAppSubtitle" class="text-sky-100 text-xs sm:text-sm font-medium mt-0.5 flex items-center gap-1.5">
-            <span>🏊</span> Hallenbad &amp; Freibad · Rheda-Wiedenbrück
-          </p>
+    <!-- Dunkler Overlay-Hintergrund für das Side-Drawer-Menü -->
+    <div id="drawerBackdrop" onclick="closeDrawer()"
+      class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
+
+    <!-- Von links einfahrendes Hamburger-Menü (Side-Drawer) -->
+    <aside id="sideDrawer"
+      class="fixed top-0 left-0 bottom-0 z-50 w-72 max-w-[82vw] bg-white shadow-2xl border-r border-slate-200 flex flex-col justify-between transform -translate-x-full transition-transform duration-300 ease-out">
+      <div>
+        <div class="bg-gradient-to-br from-sky-600 to-cyan-700 text-white px-5 pt-6 pb-5 flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-sky-100">Navigation</div>
+            <div id="txtDrawerBrand" class="text-lg font-extrabold mt-0.5">Bäder-Team Plan</div>
+          </div>
+          <button type="button" onclick="closeDrawer()" aria-label="Menü schließen"
+            class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold flex items-center justify-center transition-colors cursor-pointer">
+            ✕
+          </button>
         </div>
 
-        <!-- Sprachumschalter (DE, EN, MK, RU) -->
-        <select id="langSelect" onchange="setLanguage(this.value)" aria-label="Sprache wählen"
-          class="bg-white/20 backdrop-blur-sm text-white text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-2 rounded-xl border border-white/25 focus:outline-none focus:ring-2 focus:ring-white/50 cursor-pointer shrink-0">
-          <option value="de" class="text-slate-900">DE · Deutsch</option>
-          <option value="en" class="text-slate-900">EN · English</option>
-          <option value="mk" class="text-slate-900">MK · Македонски</option>
-          <option value="ru" class="text-slate-900">RU · Русский</option>
-        </select>
+        <!-- Die 3 Menüpunkte untereinander -->
+        <nav class="p-3.5 space-y-2">
+          <button type="button" id="menuItemPutzkraft" onclick="selectViewFromDrawer('putzkraft')"
+            class="w-full px-4 py-3.5 rounded-2xl text-left font-bold text-sm flex items-center justify-between transition-all cursor-pointer">
+            <span class="flex items-center gap-3">
+              <span class="text-lg">🧹</span>
+              <span id="txtMenuPutzkraft">Putzkraft</span>
+            </span>
+            <span id="menuArrowPutzkraft" class="text-xs opacity-60">→</span>
+          </button>
+
+          <button type="button" id="menuItemLeitung" onclick="selectViewFromDrawer('leitung')"
+            class="w-full px-4 py-3.5 rounded-2xl text-left font-bold text-sm flex items-center justify-between transition-all cursor-pointer">
+            <span class="flex items-center gap-3">
+              <span class="text-lg">📋</span>
+              <span id="txtMenuLeitung">Leitung</span>
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span id="drawerLeadBadge" class="hidden min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold items-center justify-center">0</span>
+              <span id="menuArrowLeitung" class="text-xs opacity-60">→</span>
+            </span>
+          </button>
+
+          <button type="button" id="menuItemKalenderTeamplan" onclick="selectViewFromDrawer('kalender_teamplan')"
+            class="w-full px-4 py-3.5 rounded-2xl text-left font-bold text-sm flex items-center justify-between transition-all cursor-pointer">
+            <span class="flex items-center gap-3">
+              <span class="text-lg">🗓️</span>
+              <span id="txtMenuKalenderTeamplan">Kalender &amp; Teamplan</span>
+            </span>
+            <span id="menuArrowKalenderTeamplan" class="text-xs opacity-60">→</span>
+          </button>
+        </nav>
       </div>
 
-      <!-- 4 Haupt-Tabs: Putzkraft / Leitung / Kalender / Gesamtübersicht -->
-      <nav class="mt-4 bg-sky-900/25 p-1 rounded-2xl grid grid-cols-2 sm:grid-cols-4 gap-1">
-        <button id="tabWorker" onclick="setTab('putzkraft')"
-          class="py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 min-w-0">
-          <span>🧹</span> <span id="txtTabWorker" class="truncate">Putzkraft</span>
+      <!-- Unten im Drawer: Demo zurücksetzen -->
+      <div class="p-4 border-t border-slate-100 bg-slate-50/70">
+        <button type="button" onclick="closeDrawer(); openResetModal();"
+          class="w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+          <span>🔄</span>
+          <span id="txtDrawerReset">Demo zurücksetzen</span>
         </button>
-        <button id="tabLead" onclick="setTab('leitung')"
-          class="py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 min-w-0">
-          <span>📋</span> <span id="txtTabLead" class="truncate">Leitung</span>
-        </button>
-        <button id="tabCalendar" onclick="setTab('kalender')"
-          class="py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 min-w-0">
-          <span>📅</span> <span id="txtTabCalendar" class="truncate">Kalender</span>
-        </button>
-        <button id="tabRoster" onclick="setTab('gesamtplan')"
-          class="py-2 px-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 min-w-0">
-          <span>👥</span> <span id="txtTabRoster" class="truncate">Gesamtübersicht</span>
-        </button>
-      </nav>
+      </div>
+    </aside>
 
-      <!-- Personen-Auswahl (Putzkraft-Ansicht) -->
-      <div id="workerSelectorWrap" class="mt-3 flex items-center justify-between bg-white/15 backdrop-blur-sm rounded-2xl px-3.5 py-2">
+    <!-- Header -->
+    <header class="bg-gradient-to-br from-sky-600 to-cyan-700 text-white px-4 pt-5 pb-5 rounded-b-3xl shadow-md">
+      <div class="flex items-start justify-between gap-2.5">
+        <div class="flex items-start gap-2.5">
+          <!-- Hamburger-Button (3 Striche oben links) -->
+          <button type="button" onclick="openDrawer()" aria-label="Menü öffnen"
+            class="mt-0.5 w-10 h-10 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-95 text-white flex flex-col items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer">
+            <span class="w-5 h-0.5 bg-white rounded-full"></span>
+            <span class="w-5 h-0.5 bg-white rounded-full"></span>
+            <span class="w-5 h-0.5 bg-white rounded-full"></span>
+          </button>
+
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 id="txtAppTitle" class="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">Bäder-Team Plan</h1>
+              <span id="currentViewBadge"
+                class="bg-white/20 backdrop-blur-xs text-white text-xs font-bold px-2.5 py-0.5 rounded-full">
+                Putzkraft
+              </span>
+              <span id="headerLeadUnreadDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-400 ring-2 ring-white" title="Neue Nachrichten für die Leitung"></span>
+            </div>
+            <p id="txtSubtitle" class="text-sky-100 text-xs sm:text-sm font-medium mt-1 flex items-center gap-1.5">
+              <span>🏊</span> Hallenbad &amp; Freibad · Rheda-Wiedenbrück
+            </p>
+          </div>
+        </div>
+
+        <!-- Sprachauswahl (4 Sprachen) -->
+        <div class="shrink-0">
+          <label for="langSelect" class="sr-only">Sprache</label>
+          <select id="langSelect" onchange="setLanguage(this.value)"
+            class="bg-white/95 text-slate-800 text-xs font-extrabold rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300 shadow-sm cursor-pointer">
+            <option value="de">🇩🇪 Deutsch</option>
+            <option value="en">🇬🇧 English</option>
+            <option value="mk">🇲🇰 Македонски</option>
+            <option value="ru">🇷🇺 Русский</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Personen-Auswahl (sichtbar bei Putzkraft sowie Kalender & Teamplan) -->
+      <div id="workerSelectorWrap" class="mt-3.5 flex items-center justify-between bg-white/15 backdrop-blur-xs rounded-2xl px-3.5 py-2">
         <span id="txtLoggedInAs" class="text-xs font-semibold text-sky-100 uppercase tracking-wide">Angemeldet als:</span>
         <select id="workerSelect" onchange="setCurrentWorker(this.value)"
           class="bg-white text-slate-800 text-sm font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-300 shadow-sm cursor-pointer">
@@ -138,25 +188,25 @@
       </div>
     </header>
 
-    <!-- Standort-Filter-Tabs (für alle Ansichten) -->
-    <div class="px-4 sm:px-6 pt-4">
+    <!-- Standort-Filter-Tabs (bei Putzkraft & Leitung sichtbar) -->
+    <div id="locationFilterWrap" class="px-4 pt-4">
       <div class="bg-slate-200/70 p-1 rounded-2xl grid grid-cols-3 gap-1">
-        <button data-filter="Alle" onclick="setFilter('Alle')"
-          class="filter-tab py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all" id="txtFilterAll">Alle</button>
-        <button data-filter="Hallenbad" onclick="setFilter('Hallenbad')"
-          class="filter-tab py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all" id="txtFilterIndoor">Hallenbad</button>
-        <button data-filter="Freibad" onclick="setFilter('Freibad')"
-          class="filter-tab py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all" id="txtFilterOutdoor">Freibad</button>
+        <button type="button" data-filter="Alle" onclick="setFilter('Alle')"
+          class="filter-tab py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer">Alle</button>
+        <button type="button" data-filter="Hallenbad" onclick="setFilter('Hallenbad')"
+          class="filter-tab py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer">Hallenbad</button>
+        <button type="button" data-filter="Freibad" onclick="setFilter('Freibad')"
+          class="filter-tab py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer">Freibad</button>
       </div>
     </div>
 
     <!-- Hauptinhalt (dynamisch gerendert) -->
-    <main id="mainContent" class="flex-1 px-4 sm:px-6 py-4 space-y-5 overflow-y-auto"></main>
+    <main id="mainContent" class="flex-1 px-4 py-4 space-y-5 overflow-y-auto"></main>
 
     <!-- Aufklappbares Änderungsprotokoll -->
-    <section class="px-4 sm:px-6 pb-3">
+    <section class="px-4 pb-3">
       <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        <button onclick="toggleLog()" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition-colors">
+        <button type="button" onclick="toggleLog()" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer">
           <div class="flex items-center gap-2">
             <span class="text-base">🕒</span>
             <span id="txtLogTitle" class="font-bold text-slate-800 text-sm">Änderungsprotokoll</span>
@@ -169,9 +219,10 @@
     </section>
 
     <!-- Footer -->
-    <footer class="px-4 sm:px-6 pb-6 pt-1 text-center">
-      <p id="txtLocalSaveHint" class="text-xs text-slate-400 mb-1">Änderungen werden lokal im Browser gespeichert.</p>
-      <button id="txtResetDemo" onclick="openResetModal()" class="text-xs font-semibold text-rose-600 hover:text-rose-700 underline underline-offset-2 p-2">
+    <footer class="px-4 pb-6 pt-1 text-center">
+      <p id="txtFooterNote" class="text-xs text-slate-400 mb-1">Änderungen werden lokal im Browser gespeichert.</p>
+      <button type="button" onclick="openResetModal()" id="txtFooterReset"
+        class="text-xs font-semibold text-rose-600 hover:text-rose-700 underline underline-offset-2 p-2 cursor-pointer">
         Demo zurücksetzen
       </button>
     </footer>
@@ -180,24 +231,24 @@
     <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-[420px] bg-slate-900 text-white text-sm font-medium px-4 py-3 rounded-2xl shadow-xl text-center animate-slide-up"></div>
 
     <!-- Modal: Neuen Einsatz anlegen (Leitung) -->
-    <div id="createModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="createModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div class="bg-white w-full max-w-[460px] rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 animate-slide-up max-h-[90vh] overflow-y-auto">
         <div class="flex items-center justify-between mb-4">
-          <h2 id="txtModalCreateTitle" class="text-lg font-extrabold text-slate-900">Neuen Einsatz anlegen</h2>
-          <button onclick="closeCreateModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold flex items-center justify-center">✕</button>
+          <h2 id="txtCreateModalTitle" class="text-lg font-extrabold text-slate-900">Neuen Einsatz anlegen</h2>
+          <button type="button" onclick="closeCreateModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold flex items-center justify-center cursor-pointer">✕</button>
         </div>
 
         <form id="createForm" onsubmit="handleCreateSubmit(event)" class="space-y-4">
           <div>
-            <label id="txtLabelLocation" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Standort</label>
+            <label id="txtLabelStandort" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Standort</label>
             <select id="newStandort" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500">
-              <option value="Hallenbad" id="optIndoor">Hallenbad</option>
-              <option value="Freibad" id="optOutdoor">Freibad</option>
+              <option value="Hallenbad">Hallenbad</option>
+              <option value="Freibad">Freibad</option>
             </select>
           </div>
 
           <div>
-            <label id="txtLabelWorker" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Putzkraft</label>
+            <label id="txtLabelMitarbeiter" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Putzkraft</label>
             <select id="newMitarbeiter" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500">
               <option value="anna">Anna</option>
               <option value="lisa">Lisa</option>
@@ -206,7 +257,7 @@
           </div>
 
           <div>
-            <label id="txtLabelDate" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Datum</label>
+            <label id="txtLabelDatum" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Datum</label>
             <input type="date" id="newDatum" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500" />
           </div>
 
@@ -216,14 +267,14 @@
               <input type="time" id="newStart" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500" />
             </div>
             <div>
-              <label id="txtLabelEnd" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Endzeit</label>
+              <label id="txtLabelEnde" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Endzeit</label>
               <input type="time" id="newEnde" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500" />
             </div>
           </div>
 
           <div>
-            <label id="txtLabelNote" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Notiz (optional)</label>
-            <input type="text" id="newNotiz" placeholder="z. B. Umkleiden & Duschen" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <label id="txtLabelNotiz" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Notiz (optional)</label>
+            <input type="text" id="newNotiz" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
           </div>
 
           <div id="createError" class="hidden bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-3.5 text-sm font-medium flex items-start gap-2.5">
@@ -232,10 +283,12 @@
           </div>
 
           <div class="pt-1 flex gap-2.5">
-            <button type="button" onclick="closeCreateModal()" id="txtBtnCancel" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200 transition-colors">
+            <button type="button" onclick="closeCreateModal()" id="txtBtnCancelCreate"
+              class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200 transition-colors cursor-pointer">
               Abbrechen
             </button>
-            <button type="submit" id="txtBtnSaveShift" class="flex-[1.5] py-3 rounded-2xl bg-sky-600 text-white font-bold text-sm shadow-md hover:bg-sky-700 transition-colors">
+            <button type="submit" id="txtBtnSaveShift"
+              class="flex-[1.5] py-3 rounded-2xl bg-sky-600 text-white font-bold text-sm shadow-md hover:bg-sky-700 transition-colors cursor-pointer">
               Einsatz speichern
             </button>
           </div>
@@ -244,15 +297,16 @@
     </div>
 
     <!-- Modal: Einsatz neu zuweisen (Leitung) -->
-    <div id="reassignModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="reassignModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div class="bg-white w-full max-w-[420px] rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 animate-slide-up">
         <div class="flex items-center justify-between mb-3">
-          <h2 id="txtModalReassignTitle" class="text-lg font-extrabold text-slate-900">Neu zuweisen</h2>
-          <button onclick="closeReassignModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center">✕</button>
+          <h2 id="txtReassignTitle" class="text-lg font-extrabold text-slate-900">Neu zuweisen</h2>
+          <button type="button" onclick="closeReassignModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center cursor-pointer">✕</button>
         </div>
         <p id="reassignInfo" class="text-sm text-slate-600 mb-4"></p>
         <div class="space-y-2" id="reassignButtons"></div>
-        <button onclick="closeReassignModal()" id="txtBtnReassignCancel" class="w-full mt-3 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200">
+        <button type="button" onclick="closeReassignModal()" id="txtBtnCancelReassign"
+          class="w-full mt-3 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200 cursor-pointer">
           Abbrechen
         </button>
       </div>
@@ -262,12 +316,61 @@
     <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div class="bg-white w-full max-w-[360px] rounded-3xl shadow-2xl p-5 text-center animate-slide-up">
         <div class="text-3xl mb-2">🔄</div>
-        <h3 id="txtModalResetTitle" class="text-lg font-extrabold text-slate-900">Demo zurücksetzen?</h3>
-        <p id="txtModalResetDesc" class="text-sm text-slate-600 mt-1.5 mb-5">Alle Änderungen und Protokolleinträge werden auf die ursprünglichen Beispieldaten zurückgesetzt.</p>
+        <h3 id="txtResetTitle" class="text-lg font-extrabold text-slate-900">Demo zurücksetzen?</h3>
+        <p id="txtResetDesc" class="text-sm text-slate-600 mt-1.5 mb-5">Alle Änderungen und Protokolleinträge werden auf die ursprünglichen Beispieldaten zurückgesetzt.</p>
         <div class="grid grid-cols-2 gap-2.5">
-          <button onclick="closeResetModal()" id="txtBtnResetCancel" class="py-2.5 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200">Abbrechen</button>
-          <button onclick="confirmReset()" id="txtBtnResetConfirm" class="py-2.5 rounded-2xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700">Zurücksetzen</button>
+          <button type="button" onclick="closeResetModal()" id="txtBtnCancelReset"
+            class="py-2.5 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200 cursor-pointer">Abbrechen</button>
+          <button type="button" onclick="confirmReset()" id="txtBtnConfirmReset"
+            class="py-2.5 rounded-2xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700 cursor-pointer">Zurücksetzen</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Modal: Bestätigung mit Ja / Nein (Krank melden & Passt nicht) -->
+    <div id="confirmActionModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-[380px] rounded-3xl shadow-2xl p-5 text-center animate-slide-up">
+        <div id="confirmActionIcon" class="text-3xl mb-2">⚠️</div>
+        <h3 id="confirmActionTitle" class="text-lg font-extrabold text-slate-900">Aktion wirklich ausführen?</h3>
+        <p id="confirmActionDesc" class="text-sm text-slate-600 mt-1.5 mb-5 leading-relaxed"></p>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" onclick="closeConfirmActionModal()" id="confirmActionNoBtn"
+            class="py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200 transition-colors cursor-pointer">
+            Nein
+          </button>
+          <button type="button" id="confirmActionYesBtn" onclick="executeConfirmedAction()"
+            class="py-3 rounded-2xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700 shadow-sm transition-colors cursor-pointer">
+            Ja
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Tauschnotiz / Nachricht an die Leitung senden -->
+    <div id="swapNoteModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="bg-white w-full max-w-[440px] rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 animate-slide-up">
+        <div class="flex items-center justify-between mb-3">
+          <h2 id="txtSwapModalTitle" class="text-lg font-extrabold text-slate-900">Tauschnotiz an Leitung</h2>
+          <button type="button" onclick="closeSwapNoteModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold flex items-center justify-center cursor-pointer">✕</button>
+        </div>
+        <p id="swapNoteShiftSummary" class="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 mb-3"></p>
+        <form id="swapNoteForm" onsubmit="handleSwapNoteSubmit(event)" class="space-y-3.5">
+          <div>
+            <label id="txtLabelSwapMessage" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Nachricht an die Leitung (optional)</label>
+            <textarea id="swapNoteMessage" rows="3"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+          </div>
+          <div class="flex gap-2.5 pt-1">
+            <button type="button" onclick="closeSwapNoteModal()" id="txtBtnCancelSwapNote"
+              class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200 transition-colors cursor-pointer">
+              Abbrechen
+            </button>
+            <button type="submit" id="txtBtnSendSwapNote"
+              class="flex-[1.5] py-3 rounded-2xl bg-sky-600 text-white font-bold text-sm shadow-md hover:bg-sky-700 transition-colors cursor-pointer">
+              Nachricht senden
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -275,396 +378,10 @@
 
   <script>
     // =========================================================================
-    // 1. ÜBERSETZUNGEN (DE, EN, MK, RU)
+    // 1. KONFIGURATION, ÜBERSETZUNGEN & BEISPIELDATEN
     // =========================================================================
-    const TRANSLATIONS = {
-      de: {
-        appTitle: 'Bäder-Team Plan',
-        appSubtitle: 'Hallenbad & Freibad · Rheda-Wiedenbrück',
-        tabWorker: 'Putzkraft',
-        tabLead: 'Leitung',
-        tabCalendar: 'Kalender',
-        tabRoster: 'Gesamtübersicht',
-        loggedInAs: 'Angemeldet als:',
-        filterAll: 'Alle',
-        poolIndoor: 'Hallenbad',
-        poolOutdoor: 'Freibad',
-        logTitle: 'Änderungsprotokoll',
-        logEmpty: 'Noch keine Einträge vorhanden.',
-        localSaveHint: 'Änderungen werden lokal im Browser gespeichert.',
-        resetDemo: 'Demo zurücksetzen',
-        modalCreateTitle: 'Neuen Einsatz anlegen',
-        labelLocation: 'Standort',
-        labelWorker: 'Putzkraft',
-        labelDate: 'Datum',
-        labelStart: 'Startzeit',
-        labelEnd: 'Endzeit',
-        labelNote: 'Notiz (optional)',
-        notePlaceholder: 'z. B. Umkleiden & Duschen',
-        btnCancel: 'Abbrechen',
-        btnSaveShift: 'Einsatz speichern',
-        modalReassignTitle: 'Neu zuweisen',
-        modalResetTitle: 'Demo zurücksetzen?',
-        modalResetDesc: 'Alle Änderungen und Protokolleinträge werden auf die ursprünglichen Beispieldaten zurückgesetzt.',
-        btnResetConfirm: 'Zurücksetzen',
-        statusConfirmed: 'Bestätigt',
-        statusPending: 'Ausstehend',
-        statusDeclined: 'Abgelehnt',
-        statusSick: 'Krank / Ersatz gesucht',
-        statusDone: 'Erledigt',
-        secOpenShifts: 'Offene Einsätze (Einspringen)',
-        secMyShifts: 'Meine Einsätze',
-        secOtherShifts: 'Übrige belegte Zeiten im Bad',
-        secAllShifts: 'Alle Einsätze',
-        noAssignedShifts: 'Keine zugewiesenen Einsätze in diesem Filter.',
-        noOtherShifts: 'Keine weiteren belegten Einsätze in diesem Filter.',
-        noShiftsFound: 'Keine Einsätze für diesen Filter gefunden.',
-        prevAssigned: 'Bisher eingeteilt:',
-        occupiedBy: 'Belegt durch',
-        declinedNote: 'Du hast diesen Einsatz abgelehnt. Die Leitung kann ihn neu zuweisen.',
-        btnTakeOver: 'Ich springe ein',
-        claimConfirmedBadge: '✓ Übernommen',
-        btnConfirm: '✓ Ja, ich kann',
-        btnDecline: 'Passt nicht',
-        btnSick: 'Krank melden',
-        btnCreateNew: 'Neuen Einsatz anlegen',
-        btnReassign: 'Neu zuweisen',
-        btnReleaseAll: 'Für alle freigeben',
-        btnMarkDone: '✓ Erledigt',
-        currentlyAssigned: 'Aktuell eingeteilt',
-        assignArrow: 'Zuweisen →',
-        errEndBeforeStart: 'Die Endzeit muss nach der Startzeit liegen.',
-        errOverlap: 'Überschneidung im {pool} mit {name} ({start}–{end})',
-        toastConfirmed: '✅ Einsatz bestätigt!',
-        toastDeclined: 'Einsatz als „Passt nicht“ markiert.',
-        toastSick: '🚨 Einsatz ist jetzt für alle zum Einspringen offen.',
-        toastDone: '✓ Einsatz als erledigt markiert!',
-        toastCreated: '📋 Neuer Einsatz angelegt (Ausstehend).',
-        toastReassigned: 'Neu zugewiesen an {name}.',
-        toastTookOver: '🙌 Super, {name}! Du hast den Einsatz übernommen.',
-        toastReset: 'Demo wurde zurückgesetzt.',
-        calWorkedHours: 'Geleistete Stunden',
-        calUpcomingHours: 'Bevorstehende Stunden',
-        calOvertimeHours: 'Überstunden',
-        calOvertimeFormula: '> 8 Std./Tag',
-        calFilterWorker: 'Mitarbeiterin',
-        calAllWorkers: 'Alle Mitarbeiterinnen',
-        calLegendWorked: 'Geleistet (dunkelblau)',
-        calLegendUpcoming: 'Bevorstehend (hellblau)',
-        calSelectDay: 'Tippe auf einen Tag, um Details zu sehen.',
-        calNoShiftsDay: 'Keine Einsätze an diesem Tag.',
-        calHoursShort: 'Std.',
-        rosterTitle: 'Gesamtübersicht Schichtplan',
-        rosterSubtitle: 'Wer arbeitet wann – ideal zum Tauschen mit Kolleginnen.',
-        rosterAllDates: 'Alle Tage',
-        rosterTodayOnward: 'Ab heute',
-        rosterFilterColleague: 'Kollegin',
-        rosterAllColleagues: 'Alle Kolleginnen',
-        rosterFreeColleagues: 'Frei zu dieser Zeit:',
-        rosterBusyColleagues: 'Schon eingeteilt:',
-        rosterAllFree: 'Alle anderen Kolleginnen sind frei',
-        rosterNoBusy: 'Niemand sonst eingeteilt',
-        rosterBtnSwapHint: 'Tauschanfrage notieren',
-        rosterSwapLogged: '🔄 Tauschwunsch notiert: {worker} für {pool} am {date} ({start}–{end}) – Kolleginnen: {free}',
-        toastSwapLogged: '🔄 Tauschwunsch im Protokoll notiert!',
-        rosterNoMatchingShifts: 'Keine Schichten für diesen Filter gefunden.',
-        today: 'Heute',
-        tomorrow: 'Morgen',
-        months: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
-        weekdays: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
-      },
-      en: {
-        appTitle: 'Pool Team Schedule',
-        appSubtitle: 'Indoor & Outdoor Pool · Rheda-Wiedenbrück',
-        tabWorker: 'Cleaner',
-        tabLead: 'Manager',
-        tabCalendar: 'Calendar',
-        tabRoster: 'Team Roster',
-        loggedInAs: 'Logged in as:',
-        filterAll: 'All',
-        poolIndoor: 'Indoor Pool',
-        poolOutdoor: 'Outdoor Pool',
-        logTitle: 'Change log',
-        logEmpty: 'No entries yet.',
-        localSaveHint: 'Changes are saved locally in your browser.',
-        resetDemo: 'Reset demo',
-        modalCreateTitle: 'Create new shift',
-        labelLocation: 'Location',
-        labelWorker: 'Cleaner',
-        labelDate: 'Date',
-        labelStart: 'Start time',
-        labelEnd: 'End time',
-        labelNote: 'Note (optional)',
-        notePlaceholder: 'e.g. Locker rooms & showers',
-        btnCancel: 'Cancel',
-        btnSaveShift: 'Save shift',
-        modalReassignTitle: 'Reassign shift',
-        modalResetTitle: 'Reset demo?',
-        modalResetDesc: 'All changes and log entries will be reset to the initial sample data.',
-        btnResetConfirm: 'Reset',
-        statusConfirmed: 'Confirmed',
-        statusPending: 'Pending',
-        statusDeclined: 'Declined',
-        statusSick: 'Sick / Replacement needed',
-        statusDone: 'Completed',
-        secOpenShifts: 'Open shifts (Take over)',
-        secMyShifts: 'My shifts',
-        secOtherShifts: 'Other occupied times',
-        secAllShifts: 'All shifts',
-        noAssignedShifts: 'No assigned shifts in this filter.',
-        noOtherShifts: 'No other occupied shifts in this filter.',
-        noShiftsFound: 'No shifts found for this filter.',
-        prevAssigned: 'Previously assigned:',
-        occupiedBy: 'Occupied by',
-        declinedNote: 'You declined this shift. Management can reassign it.',
-        btnTakeOver: 'Take over shift',
-        claimConfirmedBadge: '✓ Claimed',
-        btnConfirm: '✓ Yes, I can',
-        btnDecline: "Can't make it",
-        btnSick: 'Call in sick',
-        btnCreateNew: 'Create new shift',
-        btnReassign: 'Reassign',
-        btnReleaseAll: 'Open for all',
-        btnMarkDone: '✓ Completed',
-        currentlyAssigned: 'Currently assigned',
-        assignArrow: 'Assign →',
-        errEndBeforeStart: 'End time must be after start time.',
-        errOverlap: 'Overlap at {pool} with {name} ({start}–{end})',
-        toastConfirmed: '✅ Shift confirmed!',
-        toastDeclined: 'Shift marked as declined.',
-        toastSick: '🚨 Shift is now open for everyone to take over.',
-        toastDone: '✓ Shift marked as completed!',
-        toastCreated: '📋 New shift created (Pending).',
-        toastReassigned: 'Reassigned to {name}.',
-        toastTookOver: '🙌 Great, {name}! You took over the shift.',
-        toastReset: 'Demo has been reset.',
-        calWorkedHours: 'Completed hours',
-        calUpcomingHours: 'Upcoming hours',
-        calOvertimeHours: 'Overtime hours',
-        calOvertimeFormula: '> 8 hrs/day',
-        calFilterWorker: 'Employee',
-        calAllWorkers: 'All employees',
-        calLegendWorked: 'Completed (dark blue)',
-        calLegendUpcoming: 'Upcoming (light blue)',
-        calSelectDay: 'Tap a day to view shift details.',
-        calNoShiftsDay: 'No shifts on this day.',
-        calHoursShort: 'hrs',
-        rosterTitle: 'Full Shift Roster',
-        rosterSubtitle: 'See who works when – helpful when planning a shift swap.',
-        rosterAllDates: 'All dates',
-        rosterTodayOnward: 'From today',
-        rosterFilterColleague: 'Colleague',
-        rosterAllColleagues: 'All colleagues',
-        rosterFreeColleagues: 'Free at this time:',
-        rosterBusyColleagues: 'Already scheduled:',
-        rosterAllFree: 'All other colleagues are free',
-        rosterNoBusy: 'No one else scheduled',
-        rosterBtnSwapHint: 'Log swap note',
-        rosterSwapLogged: '🔄 Swap note logged: {worker} for {pool} on {date} ({start}–{end}) – Free colleagues: {free}',
-        toastSwapLogged: '🔄 Swap note added to change log!',
-        rosterNoMatchingShifts: 'No shifts match this filter.',
-        today: 'Today',
-        tomorrow: 'Tomorrow',
-        months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-        weekdays: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
-      },
-      mk: {
-        appTitle: 'Распоред за базени',
-        appSubtitle: 'Затворен и отворен базен · Реда-Виденбрик',
-        tabWorker: 'Хигиеничар',
-        tabLead: 'Раководител',
-        tabCalendar: 'Календар',
-        tabRoster: 'Општ преглед',
-        loggedInAs: 'Најавени како:',
-        filterAll: 'Сите',
-        poolIndoor: 'Затворен базен',
-        poolOutdoor: 'Отворен базен',
-        logTitle: 'Дневник на промени',
-        logEmpty: 'Сè уште нема записи.',
-        localSaveHint: 'Промените се зачувуваат локално во прелистувачот.',
-        resetDemo: 'Ресетирај демо',
-        modalCreateTitle: 'Додади нова смена',
-        labelLocation: 'Локација',
-        labelWorker: 'Хигиеничар',
-        labelDate: 'Датум',
-        labelStart: 'Почеток',
-        labelEnd: 'Крај',
-        labelNote: 'Белешка (опционално)',
-        notePlaceholder: 'пр. соблекувални и тушеви',
-        btnCancel: 'Откажи',
-        btnSaveShift: 'Зачувај смена',
-        modalReassignTitle: 'Додели на друг',
-        modalResetTitle: 'Ресетирај демо?',
-        modalResetDesc: 'Сите промени и записи ќе бидат вратени на почетните податоци.',
-        btnResetConfirm: 'Ресетирај',
-        statusConfirmed: 'Потврдено',
-        statusPending: 'Во исчекување',
-        statusDeclined: 'Одбиено',
-        statusSick: 'Болен / Се бара замена',
-        statusDone: 'Завршено',
-        secOpenShifts: 'Слободни смени (Замена)',
-        secMyShifts: 'Мои смени',
-        secOtherShifts: 'Други зафатени термини',
-        secAllShifts: 'Сите смени',
-        noAssignedShifts: 'Нема доделени смени за овој филтер.',
-        noOtherShifts: 'Нема други зафатени смени.',
-        noShiftsFound: 'Не се пронајдени смени.',
-        prevAssigned: 'Претходно доделено на:',
-        occupiedBy: 'Зафатено од',
-        declinedNote: 'Ја одбивте оваа смена. Раководителот може да ја прераспредели.',
-        btnTakeOver: 'Преземи смена',
-        claimConfirmedBadge: '✓ Преземено',
-        btnConfirm: '✓ Да, можам',
-        btnDecline: 'Не ми одговара',
-        btnSick: 'Пријави болест',
-        btnCreateNew: 'Додади нова смена',
-        btnReassign: 'Додели на друг',
-        btnReleaseAll: 'Отвори за сите',
-        btnMarkDone: '✓ Завршено',
-        currentlyAssigned: 'Моментално доделено',
-        assignArrow: 'Додели →',
-        errEndBeforeStart: 'Времето на завршување мора да биде по почетокот.',
-        errOverlap: 'Преклопување во {pool} со {name} ({start}–{end})',
-        toastConfirmed: '✅ Смената е потврдена!',
-        toastDeclined: 'Смената е означена како одбиена.',
-        toastSick: '🚨 Смената е отворена за сите за замена.',
-        toastDone: '✓ Смената е означена како завршена!',
-        toastCreated: '📋 Новата смена е креирана.',
-        toastReassigned: 'Прераспределено на {name}.',
-        toastTookOver: '🙌 Одлично, {name}! Ја презедовте смената.',
-        toastReset: 'Демото е ресетирано.',
-        calWorkedHours: 'Одработени часови',
-        calUpcomingHours: 'Претстојни часови',
-        calOvertimeHours: 'Прекувремени часа',
-        calOvertimeFormula: '> 8 ч./ден',
-        calFilterWorker: 'Вработена',
-        calAllWorkers: 'Сите вработени',
-        calLegendWorked: 'Одработено (темно сино)',
-        calLegendUpcoming: 'Претстојно (светло сино)',
-        calSelectDay: 'Допрете ден за да ги видите деталите.',
-        calNoShiftsDay: 'Нема смени на овој ден.',
-        calHoursShort: 'ч.',
-        rosterTitle: 'Целосен преглед на смени',
-        rosterSubtitle: 'Кој кога работи – корисно при замена на смена со колешка.',
-        rosterAllDates: 'Сите денови',
-        rosterTodayOnward: 'Од денес',
-        rosterFilterColleague: 'Колешка',
-        rosterAllColleagues: 'Сите колешки',
-        rosterFreeColleagues: 'Слободни во овој термин:',
-        rosterBusyColleagues: 'Веќе распоредени:',
-        rosterAllFree: 'Сите други колешки се слободни',
-        rosterNoBusy: 'Нема други распоредени',
-        rosterBtnSwapHint: 'Забележи барање за замена',
-        rosterSwapLogged: '🔄 Барање за замена: {worker} за {pool} на {date} ({start}–{end}) – Слободни колешки: {free}',
-        toastSwapLogged: '🔄 Барањето за замена е запишано во дневникот!',
-        rosterNoMatchingShifts: 'Нема смени за избраниот филтер.',
-        today: 'Денес',
-        tomorrow: 'Утре',
-        months: ['Јануари', 'Февруари', 'Март', 'Април', 'Мај', 'Јуни', 'Јули', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'],
-        weekdays: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд']
-      },
-      ru: {
-        appTitle: 'График бассейнов',
-        appSubtitle: 'Крытый и открытый бассейны · Реда-Виденбрюк',
-        tabWorker: 'Уборщица',
-        tabLead: 'Руководитель',
-        tabCalendar: 'Календарь',
-        tabRoster: 'Общий план',
-        loggedInAs: 'Вы вошли как:',
-        filterAll: 'Все',
-        poolIndoor: 'Крытый бассейн',
-        poolOutdoor: 'Открытый бассейн',
-        logTitle: 'Журнал изменений',
-        logEmpty: 'Записей пока нет.',
-        localSaveHint: 'Изменения сохраняются локально в браузере.',
-        resetDemo: 'Сбросить демо',
-        modalCreateTitle: 'Создать новую смену',
-        labelLocation: 'Объект',
-        labelWorker: 'Сотрудница',
-        labelDate: 'Дата',
-        labelStart: 'Начало',
-        labelEnd: 'Конец',
-        labelNote: 'Примечание (необязательно)',
-        notePlaceholder: 'напр. раздевалки и души',
-        btnCancel: 'Отмена',
-        btnSaveShift: 'Сохранить смену',
-        modalReassignTitle: 'Переназначить',
-        modalResetTitle: 'Сбросить демо?',
-        modalResetDesc: 'Все изменения и записи журнала будут сброшены до исходных данных.',
-        btnResetConfirm: 'Сбросить',
-        statusConfirmed: 'Подтверждено',
-        statusPending: 'Ожидает',
-        statusDeclined: 'Отклонено',
-        statusSick: 'Болен / Нужна замена',
-        statusDone: 'Выполнено',
-        secOpenShifts: 'Открытые смены (Замена)',
-        secMyShifts: 'Мои смены',
-        secOtherShifts: 'Другие занятые часы',
-        secAllShifts: 'Все смены',
-        noAssignedShifts: 'Нет назначенных смен в этом фильтре.',
-        noOtherShifts: 'Нет других занятых смен.',
-        noShiftsFound: 'Смены не найдены.',
-        prevAssigned: 'Ранее назначено:',
-        occupiedBy: 'Занято:',
-        declinedNote: 'Вы отклонили эту смену. Руководитель может переназначить её.',
-        btnTakeOver: 'Заменить',
-        claimConfirmedBadge: '✓ Принято',
-        btnConfirm: '✓ Да, могу',
-        btnDecline: 'Не подходит',
-        btnSick: 'Сообщить о болезни',
-        btnCreateNew: 'Создать новую смену',
-        btnReassign: 'Переназначить',
-        btnReleaseAll: 'Открыть для всех',
-        btnMarkDone: '✓ Выполнено',
-        currentlyAssigned: 'Сейчас назначена',
-        assignArrow: 'Назначить →',
-        errEndBeforeStart: 'Время окончания должно быть позже начала.',
-        errOverlap: 'Пересечение в {pool} с {name} ({start}–{end})',
-        toastConfirmed: '✅ Смена подтверждена!',
-        toastDeclined: 'Смена отмечена как отклонённая.',
-        toastSick: '🚨 Смена открыта для замены.',
-        toastDone: '✓ Смена отмечена как выполненная!',
-        toastCreated: '📋 Новая смена создана.',
-        toastReassigned: 'Переназначено на {name}.',
-        toastTookOver: '🙌 Отлично, {name}! Вы взяли смену.',
-        toastReset: 'Демо сброшено.',
-        calWorkedHours: 'Отработанные часы',
-        calUpcomingHours: 'Предстоящие часы',
-        calOvertimeHours: 'Сверхурочные часы',
-        calOvertimeFormula: '> 8 ч./день',
-        calFilterWorker: 'Сотрудница',
-        calAllWorkers: 'Все сотрудницы',
-        calLegendWorked: 'Отработано (тёмно-синий)',
-        calLegendUpcoming: 'Предстоящие (голубой)',
-        calSelectDay: 'Нажмите на день, чтобы увидеть детали.',
-        calNoShiftsDay: 'На этот день смен нет.',
-        calHoursShort: 'ч.',
-        rosterTitle: 'Общий график смен',
-        rosterSubtitle: 'Видно, кто когда работает — удобно при обмене сменами с коллегой.',
-        rosterAllDates: 'Все дни',
-        rosterTodayOnward: 'С сегодняшнего дня',
-        rosterFilterColleague: 'Коллега',
-        rosterAllColleagues: 'Все коллеги',
-        rosterFreeColleagues: 'Свободны в это время:',
-        rosterBusyColleagues: 'Уже на смене:',
-        rosterAllFree: 'Все остальные коллеги свободны',
-        rosterNoBusy: 'Больше никого нет в графике',
-        rosterBtnSwapHint: 'Записать запрос на обмен',
-        rosterSwapLogged: '🔄 Запрос на обмен: {worker} для {pool} {date} ({start}–{end}) – Свободные коллеги: {free}',
-        toastSwapLogged: '🔄 Запрос на обмен записан в журнал!',
-        rosterNoMatchingShifts: 'Нет смен по выбранному фильтру.',
-        today: 'Сегодня',
-        tomorrow: 'Завтра',
-        months: ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'],
-        weekdays: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-      }
-    };
-
-    // =========================================================================
-    // 2. KONFIGURATION & DYNAMISCHE DEMO-DATEN RUND UM HEUTE
-    // =========================================================================
-    const STORAGE_KEY = 'baeder_team_plan_state_v5';
-    const DAILY_STANDARD_HOURS = 8; // Standard-Tagesarbeitszeit für Überstundenberechnung
+    const STORAGE_KEY = 'baeder_team_plan_state_v2';
+    const REFERENCE_DATE = '2026-12-26'; // Referenztag: vor diesem Datum = geleistet, ab/an diesem Datum = bevorstehend
 
     const MITARBEITER = [
       { id: 'anna', name: 'Anna' },
@@ -672,119 +389,474 @@
       { id: 'sabine', name: 'Sabine' }
     ];
 
-    function offsetISO(daysOffset) {
-      const d = new Date();
-      d.setHours(12, 0, 0, 0);
-      d.setDate(d.getDate() + daysOffset);
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${day}`;
-    }
+    const TRANSLATIONS = {
+      de: {
+        appTitle: 'Bäder-Team Plan',
+        subtitle: 'Hallenbad & Freibad · Rheda-Wiedenbrück',
+        menuPutzkraft: 'Putzkraft',
+        menuLeitung: 'Leitung',
+        menuKalenderTeamplan: 'Kalender & Teamplan',
+        drawerReset: 'Demo zurücksetzen',
+        loggedInAs: 'Angemeldet als:',
+        filterAll: 'Alle',
+        poolHallenbad: 'Hallenbad',
+        poolFreibad: 'Freibad',
+        logTitle: 'Änderungsprotokoll',
+        logEmpty: 'Noch keine Einträge vorhanden.',
+        footerNote: 'Änderungen werden lokal im Browser gespeichert.',
+        footerReset: 'Demo zurücksetzen',
+        statusConfirmed: 'Bestätigt',
+        statusPending: 'Ausstehend',
+        statusDeclined: 'Abgelehnt',
+        statusSick: 'Einspringen gesucht!',
+        openShiftsTitle: 'Offene Einsätze (Einspringen)',
+        assignedWorkerLabel: 'Bisher eingeteilt:',
+        btnTakeOver: 'Ich springe ein',
+        btnClaiming: '✓ Wird übernommen...',
+        claimedBadge: '✓ Übernommen',
+        myShiftsTitle: 'Meine Einsätze',
+        noMyShifts: 'Keine zugewiesenen Einsätze in diesem Filter.',
+        btnYesCan: '✓ Ja, ich kann',
+        btnDecline: 'Passt nicht',
+        btnSick: 'Krank melden',
+        declinedNote: 'Du hast diesen Einsatz abgelehnt. Die Leitung kann ihn neu zuweisen.',
+        otherShiftsTitle: 'Übrige belegte Zeiten im Bad',
+        noOtherShifts: 'Keine weiteren belegten Einsätze in diesem Filter.',
+        bookedBy: 'Belegt durch',
+        btnNewShift: 'Neuen Einsatz anlegen',
+        allShiftsTitle: 'Alle Einsätze',
+        noShiftsFilter: 'Keine Einsätze für diesen Filter gefunden.',
+        workerLabel: 'Putzkraft',
+        btnReassign: 'Neu zuweisen',
+        btnReleaseAll: 'Für alle freigeben',
+        subTabMyHours: 'Meine Stunden',
+        subTabTeamPlan: 'Teamplan',
+        kpiDone: 'Geleistet',
+        kpiUpcoming: 'Bevorstehend',
+        kpiOvertime: 'Überstunden',
+        kpiHoursUnit: 'Std.',
+        legendDone: 'Geleistete Std.',
+        legendUpcoming: 'Bevorstehende Std.',
+        legendOvertimeDay: '> 8 Std./Tag',
+        selectedDayTitle: 'Einsätze am gewählten Tag',
+        noDayShifts: 'An diesem Tag sind für {name} keine Einsätze eingetragen.',
+        teamPlanTitle: 'Gesamtübersicht für Schichttausch',
+        teamPlanHint: 'Vergleiche Zeiten & Standorte der Kolleginnen und vermerke eine Tauschnotiz im Protokoll.',
+        btnSwapNote: 'Tauschnotiz',
+        swapModalTitle: 'Tauschnotiz an Leitung',
+        labelSwapMessage: 'Nachricht an die Leitung (optional)',
+        placeholderSwapMessage: 'z. B. Ich würde gerne am Samstag mit {worker} tauschen.',
+        btnSendSwapNote: 'Nachricht senden',
+        leadInboxTitle: 'Nachrichten & Tauschanfragen',
+        leadInboxEmpty: 'Keine offenen Nachrichten oder Tauschanfragen.',
+        btnMarkRead: '✓ Gelesen / Erledigt',
+        msgSwapFromTo: '{sender} möchte Schicht ({pool}, {date} {start}–{end}) mit {worker} tauschen.',
+        swapNoteSaved: 'Nachricht für die Leitung ({worker}, {date} {start}–{end}) vermerkt.',
+        logSwapNote: '{actor} hat eine Tauschnotiz an die Leitung für {worker} ({pool}, {date} {start}–{end}) gesendet.',
+        confirmActionTitle: 'Aktion wirklich ausführen?',
+        confirmDeclineText: 'Möchtest du den Einsatz am {date} ({start}–{end}) im {pool} wirklich als „Passt nicht“ markieren?',
+        confirmSickText: 'Möchtest du dich für den Einsatz am {date} ({start}–{end}) im {pool} wirklich krank melden?',
+        btnYes: 'Ja',
+        btnNo: 'Nein',
+        btnCancel: 'Abbrechen',
+        btnSaveShift: 'Einsatz speichern',
+        createModalTitle: 'Neuen Einsatz anlegen',
+        labelStandort: 'Standort',
+        labelMitarbeiter: 'Putzkraft',
+        labelDatum: 'Datum',
+        labelStart: 'Startzeit',
+        labelEnde: 'Endzeit',
+        labelNotiz: 'Notiz (optional)',
+        placeholderNotiz: 'z. B. Umkleiden & Duschen',
+        errEndBeforeStart: 'Die Endzeit muss nach der Startzeit liegen.',
+        errOverlap: 'Überschneidung im {pool} mit {worker} ({start}–{end})',
+        errTakeOverOverlap: 'Überschneidung im {pool} mit {worker} ({start}–{end}) – Einspringen nicht möglich.',
+        reassignTitle: 'Neu zuweisen',
+        currentAssigned: 'Aktuell eingeteilt',
+        assignArrow: 'Zuweisen →',
+        resetTitle: 'Demo zurücksetzen?',
+        resetDesc: 'Alle Änderungen und Protokolleinträge werden auf die ursprünglichen Beispieldaten zurückgesetzt.',
+        btnConfirmReset: 'Zurücksetzen',
+        toastConfirmed: '✅ Einsatz bestätigt!',
+        toastDeclined: 'Einsatz als „Passt nicht“ markiert.',
+        toastSick: '🚨 Krankmeldung gespeichert – Einsatz ist offen zum Einspringen.',
+        toastTakeOver: '🙌 {worker} ist eingesprungen und am Standort {pool} eingeordnet!',
+        toastCreated: '📋 Neuer Einsatz angelegt (Ausstehend).',
+        toastReassigned: 'Neu zugewiesen an {worker}.',
+        toastReset: 'Demo wurde zurückgesetzt.',
+        todayPrefix: 'Heute · ',
+        tomorrowPrefix: 'Morgen · ',
+        months: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
+        weekdays: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+      },
+      en: {
+        appTitle: 'Pool Team Plan',
+        subtitle: 'Indoor & Outdoor Pool · Rheda-Wiedenbrück',
+        menuPutzkraft: 'Cleaner',
+        menuLeitung: 'Management',
+        menuKalenderTeamplan: 'Calendar & Team Roster',
+        drawerReset: 'Reset Demo',
+        loggedInAs: 'Signed in as:',
+        filterAll: 'All',
+        poolHallenbad: 'Indoor Pool',
+        poolFreibad: 'Outdoor Pool',
+        logTitle: 'Activity Log',
+        logEmpty: 'No entries recorded yet.',
+        footerNote: 'Changes are saved locally in your browser.',
+        footerReset: 'Reset Demo',
+        statusConfirmed: 'Confirmed',
+        statusPending: 'Pending',
+        statusDeclined: 'Declined',
+        statusSick: 'Cover needed!',
+        openShiftsTitle: 'Open Shifts (Cover Needed)',
+        assignedWorkerLabel: 'Currently assigned:',
+        btnTakeOver: 'I can cover',
+        btnClaiming: '✓ Claiming...',
+        claimedBadge: '✓ Covered',
+        myShiftsTitle: 'My Shifts',
+        noMyShifts: 'No assigned shifts in this filter.',
+        btnYesCan: '✓ Yes, I can',
+        btnDecline: "Can't make it",
+        btnSick: 'Call in sick',
+        declinedNote: 'You declined this shift. Management can reassign it.',
+        otherShiftsTitle: 'Other Scheduled Shifts',
+        noOtherShifts: 'No other scheduled shifts in this filter.',
+        bookedBy: 'Assigned to',
+        btnNewShift: 'Create New Shift',
+        allShiftsTitle: 'All Shifts',
+        noShiftsFilter: 'No shifts match this filter.',
+        workerLabel: 'Cleaner',
+        btnReassign: 'Reassign',
+        btnReleaseAll: 'Open for cover',
+        subTabMyHours: 'My Hours',
+        subTabTeamPlan: 'Team Roster',
+        kpiDone: 'Completed',
+        kpiUpcoming: 'Upcoming',
+        kpiOvertime: 'Overtime',
+        kpiHoursUnit: 'hrs',
+        legendDone: 'Completed hrs',
+        legendUpcoming: 'Upcoming hrs',
+        legendOvertimeDay: '> 8 hrs/day',
+        selectedDayTitle: 'Shifts on Selected Day',
+        noDayShifts: 'No shifts scheduled for {name} on this day.',
+        teamPlanTitle: 'Full Roster for Shift Swaps',
+        teamPlanHint: 'Check colleagues’ times & pools and log a swap note in the activity log.',
+        btnSwapNote: 'Swap Note',
+        swapModalTitle: 'Swap Note to Management',
+        labelSwapMessage: 'Message to Management (optional)',
+        placeholderSwapMessage: 'e.g. I would like to swap Saturday with {worker}.',
+        btnSendSwapNote: 'Send Message',
+        leadInboxTitle: 'Messages & Swap Requests',
+        leadInboxEmpty: 'No unread messages or swap requests.',
+        btnMarkRead: '✓ Read / Done',
+        msgSwapFromTo: '{sender} wants to swap shift ({pool}, {date} {start}–{end}) with {worker}.',
+        swapNoteSaved: 'Message sent to management ({worker}, {date} {start}–{end}).',
+        logSwapNote: '{actor} sent a swap note to management for {worker} ({pool}, {date} {start}–{end}).',
+        confirmActionTitle: 'Confirm this action?',
+        confirmDeclineText: 'Do you really want to mark the shift on {date} ({start}–{end}) at {pool} as declined?',
+        confirmSickText: 'Do you really want to call in sick for the shift on {date} ({start}–{end}) at {pool}?',
+        btnYes: 'Yes',
+        btnNo: 'No',
+        btnCancel: 'Cancel',
+        btnSaveShift: 'Save Shift',
+        createModalTitle: 'Create New Shift',
+        labelStandort: 'Location',
+        labelMitarbeiter: 'Cleaner',
+        labelDatum: 'Date',
+        labelStart: 'Start Time',
+        labelEnde: 'End Time',
+        labelNotiz: 'Note (optional)',
+        placeholderNotiz: 'e.g. Changing rooms & showers',
+        errEndBeforeStart: 'End time must be after start time.',
+        errOverlap: 'Overlap at {pool} with {worker} ({start}–{end})',
+        errTakeOverOverlap: 'Overlap at {pool} with {worker} ({start}–{end}) – cannot cover.',
+        reassignTitle: 'Reassign Shift',
+        currentAssigned: 'Currently assigned',
+        assignArrow: 'Assign →',
+        resetTitle: 'Reset Demo?',
+        resetDesc: 'All changes and log entries will be reset to the initial sample data.',
+        btnConfirmReset: 'Reset',
+        toastConfirmed: '✅ Shift confirmed!',
+        toastDeclined: "Shift marked as can't make it.",
+        toastSick: '🚨 Sick leave logged – shift is open for cover.',
+        toastTakeOver: '🙌 {worker} is covering and moved to {pool}!',
+        toastCreated: '📋 New shift created (Pending).',
+        toastReassigned: 'Reassigned to {worker}.',
+        toastReset: 'Demo reset.',
+        todayPrefix: 'Today · ',
+        tomorrowPrefix: 'Tomorrow · ',
+        months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+        weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+      },
+      mk: {
+        appTitle: 'План на тим за базени',
+        subtitle: 'Затворен и отворен базен · Реда-Виденбрик',
+        menuPutzkraft: 'Хигиеничар',
+        menuLeitung: 'Раководство',
+        menuKalenderTeamplan: 'Календар и тимски план',
+        drawerReset: 'Ресетирај демо',
+        loggedInAs: 'Најавен како:',
+        filterAll: 'Сите',
+        poolHallenbad: 'Затворен базен',
+        poolFreibad: 'Отворен базен',
+        logTitle: 'Дневник на промени',
+        logEmpty: 'Нема евидентирано промени.',
+        footerNote: 'Промените се зачувуваат локално во прелистувачот.',
+        footerReset: 'Ресетирај демо',
+        statusConfirmed: 'Потврдено',
+        statusPending: 'На чекање',
+        statusDeclined: 'Одбиено',
+        statusSick: 'Се бара замена!',
+        openShiftsTitle: 'Слободни смени (Замена)',
+        assignedWorkerLabel: 'Моментално доделено:',
+        btnTakeOver: 'Јас ќе заменам',
+        btnClaiming: '✓ Се презема...',
+        claimedBadge: '✓ Преземено',
+        myShiftsTitle: 'Мои смени',
+        noMyShifts: 'Нема доделени смени за овој филтер.',
+        btnYesCan: '✓ Да, можам',
+        btnDecline: 'Не ми одговара',
+        btnSick: 'Пријави болест',
+        declinedNote: 'Ја одбивте оваа смена. Раководството може повторно да ја додели.',
+        otherShiftsTitle: 'Останати зафатени термини',
+        noOtherShifts: 'Нема други зафатени смени за овој филтер.',
+        bookedBy: 'Доделено на',
+        btnNewShift: 'Додади нова смена',
+        allShiftsTitle: 'Сите смени',
+        noShiftsFilter: 'Нема пронајдено смени за овој филтер.',
+        workerLabel: 'Хигиеничар',
+        btnReassign: 'Прераспредели',
+        btnReleaseAll: 'Отвори за замена',
+        subTabMyHours: 'Мои часови',
+        subTabTeamPlan: 'Тимски план',
+        kpiDone: 'Одработени',
+        kpiUpcoming: 'Претстојни',
+        kpiOvertime: 'Прекувремени',
+        kpiHoursUnit: 'ч.',
+        legendDone: 'Одработени ч.',
+        legendUpcoming: 'Претстојни ч.',
+        legendOvertimeDay: '> 8 ч./ден',
+        selectedDayTitle: 'Смени на избраниот ден',
+        noDayShifts: 'Нема закажани смени за {name} на овој ден.',
+        teamPlanTitle: 'Целосен преглед за замена на смени',
+        teamPlanHint: 'Проверете ги термините и локациите на колешките и запишете белешка за замена.',
+        btnSwapNote: 'Белешка за замена',
+        swapModalTitle: 'Белешка за замена до раководство',
+        labelSwapMessage: 'Порака до раководството (опционално)',
+        placeholderSwapMessage: 'напр. Сакам да ја заменам саботата со {worker}.',
+        btnSendSwapNote: 'Испрати порака',
+        leadInboxTitle: 'Пораки и барања за замена',
+        leadInboxEmpty: 'Нема нови пораки или барања за замена.',
+        btnMarkRead: '✓ Прочитано / Завршено',
+        msgSwapFromTo: '{sender} сака да ја замени смената ({pool}, {date} {start}–{end}) со {worker}.',
+        swapNoteSaved: 'Пораката до раководството ({worker}, {date} {start}–{end}) е запишана.',
+        logSwapNote: '{actor} испрати белешка за замена до раководството за {worker} ({pool}, {date} {start}–{end}).',
+        confirmActionTitle: 'Дали навистина да се изврши акцијата?',
+        confirmDeclineText: 'Дали навистина сакате да ја означите смената на {date} ({start}–{end}) во {pool} како „Не ми одговара“?',
+        confirmSickText: 'Дали навистина сакате да пријавите болест за смената на {date} ({start}–{end}) во {pool}?',
+        btnYes: 'Да',
+        btnNo: 'Не',
+        btnCancel: 'Откажи',
+        btnSaveShift: 'Зачувај смена',
+        createModalTitle: 'Додади нова смена',
+        labelStandort: 'Локација',
+        labelMitarbeiter: 'Хигиеничар',
+        labelDatum: 'Датум',
+        labelStart: 'Почеток',
+        labelEnde: 'Крај',
+        labelNotiz: 'Белешка (опционално)',
+        placeholderNotiz: 'напр. Соблекувални и тушеви',
+        errEndBeforeStart: 'Крајното време мора да биде по почетното време.',
+        errOverlap: 'Преклопување во {pool} со {worker} ({start}–{end})',
+        errTakeOverOverlap: 'Преклопување во {pool} со {worker} ({start}–{end}) – не може да се замени.',
+        reassignTitle: 'Прераспредели смена',
+        currentAssigned: 'Моментално доделено',
+        assignArrow: 'Додели →',
+        resetTitle: 'Ресетирај демо?',
+        resetDesc: 'Сите промени и записи во дневникот ќе се вратат на почетните податоци.',
+        btnConfirmReset: 'Ресетирај',
+        toastConfirmed: '✅ Смената е потврдена!',
+        toastDeclined: 'Смената е означена како одбиена.',
+        toastSick: '🚨 Пријавено боледување – смената е отворена за замена.',
+        toastTakeOver: '🙌 {worker} ја презеде смената во {pool}!',
+        toastCreated: '📋 Додадена е нова смена (На чекање).',
+        toastReassigned: 'Прераспределено на {worker}.',
+        toastReset: 'Демото е ресетирано.',
+        todayPrefix: 'Денес · ',
+        tomorrowPrefix: 'Утре · ',
+        months: ['Јануари', 'Февруари', 'Март', 'Април', 'Мај', 'Јуни', 'Јули', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'],
+        weekdays: ['Пон', 'Вто', 'Сре', 'Чет', 'Пет', 'Саб', 'Нед']
+      },
+      ru: {
+        appTitle: 'План команды бассейнов',
+        subtitle: 'Крытый и открытый бассейн · Реда-Виденбрюк',
+        menuPutzkraft: 'Уборка',
+        menuLeitung: 'Руководство',
+        menuKalenderTeamplan: 'Календарь и график',
+        drawerReset: 'Сбросить демо',
+        loggedInAs: 'Вы вошли как:',
+        filterAll: 'Все',
+        poolHallenbad: 'Крытый бассейн',
+        poolFreibad: 'Открытый бассейн',
+        logTitle: 'Журнал изменений',
+        logEmpty: 'Записей пока нет.',
+        footerNote: 'Изменения сохраняются локально в браузере.',
+        footerReset: 'Сбросить демо',
+        statusConfirmed: 'Подтверждено',
+        statusPending: 'Ожидает',
+        statusDeclined: 'Отклонено',
+        statusSick: 'Нужна замена!',
+        openShiftsTitle: 'Свободные смены (Замена)',
+        assignedWorkerLabel: 'Назначено:',
+        btnTakeOver: 'Я выйду на замену',
+        btnClaiming: '✓ Принимается...',
+        claimedBadge: '✓ Принято',
+        myShiftsTitle: 'Мои смены',
+        noMyShifts: 'Нет назначенных смен для выбранного фильтра.',
+        btnYesCan: '✓ Да, смогу',
+        btnDecline: 'Не подходит',
+        btnSick: 'Сообщить о болезни',
+        declinedNote: 'Вы отклонили эту смену. Руководство может назначить другого сотрудника.',
+        otherShiftsTitle: 'Остальные занятые смены',
+        noOtherShifts: 'Других занятых смен по этому фильтру нет.',
+        bookedBy: 'Назначено',
+        btnNewShift: 'Создать смену',
+        allShiftsTitle: 'Все смены',
+        noShiftsFilter: 'Смены по этому фильтру не найдены.',
+        workerLabel: 'Сотрудник',
+        btnReassign: 'Переназначить',
+        btnReleaseAll: 'Открыть для замены',
+        subTabMyHours: 'Мои часы',
+        subTabTeamPlan: 'График команды',
+        kpiDone: 'Отработано',
+        kpiUpcoming: 'Предстоит',
+        kpiOvertime: 'Переработка',
+        kpiHoursUnit: 'ч.',
+        legendDone: 'Отработанные ч.',
+        legendUpcoming: 'Предстоящие ч.',
+        legendOvertimeDay: '> 8 ч./день',
+        selectedDayTitle: 'Смены в выбранный день',
+        noDayShifts: 'На этот день для {name} смен нет.',
+        teamPlanTitle: 'Общий график для обмена сменами',
+        teamPlanHint: 'Сверьте время и площадки коллег и оставьте заметку об обмене в журнале.',
+        btnSwapNote: 'Заметка об обмене',
+        swapModalTitle: 'Заметка об обмене руководству',
+        labelSwapMessage: 'Сообщение руководству (необязательно)',
+        placeholderSwapMessage: 'напр. Хочу поменяться субботой с {worker}.',
+        btnSendSwapNote: 'Отправить сообщение',
+        leadInboxTitle: 'Сообщения и запросы на обмен',
+        leadInboxEmpty: 'Новых сообщений и запросов на обмен нет.',
+        btnMarkRead: '✓ Прочитано / Готово',
+        msgSwapFromTo: '{sender} хочет обменять смену ({pool}, {date} {start}–{end}) с {worker}.',
+        swapNoteSaved: 'Сообщение руководству ({worker}, {date} {start}–{end}) записано.',
+        logSwapNote: '{actor} отправил заметку об обмене руководству для {worker} ({pool}, {date} {start}–{end}).',
+        confirmActionTitle: 'Выполнить действие?',
+        confirmDeclineText: 'Вы действительно хотите отметить смену {date} ({start}–{end}) в {pool} как «Не подходит»?',
+        confirmSickText: 'Вы действительно хотите сообщить о болезни на смену {date} ({start}–{end}) в {pool}?',
+        btnYes: 'Да',
+        btnNo: 'Нет',
+        btnCancel: 'Отмена',
+        btnSaveShift: 'Сохранить смену',
+        createModalTitle: 'Создать смену',
+        labelStandort: 'Площадка',
+        labelMitarbeiter: 'Сотрудник',
+        labelDatum: 'Дата',
+        labelStart: 'Начало',
+        labelEnde: 'Окончание',
+        labelNotiz: 'Заметка (необязательно)',
+        placeholderNotiz: 'напр. Раздевалки и душевые',
+        errEndBeforeStart: 'Время окончания должно быть позже времени начала.',
+        errOverlap: 'Пересечение в {pool} с {worker} ({start}–{end})',
+        errTakeOverOverlap: 'Пересечение в {pool} с {worker} ({start}–{end}) – замена невозможна.',
+        reassignTitle: 'Переназначить смену',
+        currentAssigned: 'Текущий сотрудник',
+        assignArrow: 'Назначить →',
+        resetTitle: 'Сбросить демо?',
+        resetDesc: 'Все изменения и записи журнала будут сброшены к исходным данным.',
+        btnConfirmReset: 'Сбросить',
+        toastConfirmed: '✅ Смена подтверждена!',
+        toastDeclined: 'Смена отмечена как неподходящая.',
+        toastSick: '🚨 Больничный сохранён – смена открыта для замены.',
+        toastTakeOver: '🙌 {worker} вышел на замену в {pool}!',
+        toastCreated: '📋 Новая смена создана (Ожидает).',
+        toastReassigned: 'Переназначено на {worker}.',
+        toastReset: 'Демо сброшено.',
+        todayPrefix: 'Сегодня · ',
+        tomorrowPrefix: 'Завтра · ',
+        months: ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'],
+        weekdays: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+      }
+    };
 
     function getDefaultState() {
-      const now = new Date();
       return {
-        lang: localStorage.getItem('baeder_app_lang') || 'de',
-        tab: 'putzkraft',            // 'putzkraft' | 'leitung' | 'kalender' | 'gesamtplan'
-        currentWorkerId: 'anna',
-        filter: 'Alle',              // 'Alle' | 'Hallenbad' | 'Freibad'
-        calYear: now.getFullYear(),
-        calMonth: now.getMonth(),    // 0–11
-        calWorkerFilter: 'Alle',     // 'Alle' | 'anna' | 'lisa' | 'sabine'
-        calSelectedDate: offsetISO(0),
-        rosterDateScope: 'all',      // 'all' | 'upcoming'
-        rosterWorkerFilter: 'Alle',  // 'Alle' | 'anna' | 'lisa' | 'sabine'
+        lang: 'de',
+        view: 'putzkraft',             // 'putzkraft' | 'leitung' | 'kalender_teamplan'
+        calSubTab: 'meine_stunden',    // 'meine_stunden' | 'teamplan'
+        calMonthKey: '2026-12',
+        selectedDay: '2026-12-26',
+        currentWorkerId: 'anna',       // 'anna' | 'lisa' | 'sabine'
+        filter: 'Alle',                // 'Alle' | 'Hallenbad' | 'Freibad'
         einsaetze: [
-          // Vergangene / erledigte Einsätze (dunkelblau im Kalender)
+          // Geleistete Stunden (< 2026-12-26)
           {
-            id: 'e_past1',
+            id: 'e_past_1',
             standort: 'Hallenbad',
             mitarbeiter_id: 'anna',
-            datum: offsetISO(-4),
-            start: '08:00',
-            ende: '11:30',
-            status: 'erledigt',
-            notiz: 'Frühreinigung Umkleiden'
-          },
-          {
-            id: 'e_past2',
-            standort: 'Freibad',
-            mitarbeiter_id: 'lisa',
-            datum: offsetISO(-3),
-            start: '10:00',
-            ende: '13:00',
-            status: 'erledigt',
-            notiz: 'Sanitärkontrolle'
-          },
-          {
-            id: 'e_past3',
-            standort: 'Hallenbad',
-            mitarbeiter_id: 'sabine',
-            datum: offsetISO(-2),
-            start: '14:00',
-            ende: '17:00',
-            status: 'erledigt',
-            notiz: 'Beckenrand & Duschen'
-          },
-          {
-            id: 'e_past4',
-            standort: 'Hallenbad',
-            mitarbeiter_id: 'anna',
-            datum: offsetISO(-1),
-            start: '16:00',
-            ende: '19:00',
+            datum: '2026-12-14',
+            start: '07:00',
+            ende: '16:30',
             status: 'bestaetigt',
-            notiz: 'Abendschicht'
+            notiz: 'Grundreinigung & Beckenrand (9,5 Std.)'
           },
-          // Aktuelle & bevorstehende Einsätze (hellblau im Kalender)
           {
-            id: 'e1',
+            id: 'e_past_2',
+            standort: 'Freibad',
+            mitarbeiter_id: 'anna',
+            datum: '2026-12-19',
+            start: '09:00',
+            ende: '13:00',
+            status: 'bestaetigt',
+            notiz: 'Winterwartung Umkleiden'
+          },
+          {
+            id: 'e_past_3',
             standort: 'Hallenbad',
             mitarbeiter_id: 'anna',
-            datum: offsetISO(0),
+            datum: '2026-12-25',
             start: '14:00',
             ende: '16:30',
             status: 'bestaetigt',
             notiz: 'Umkleiden, Duschen & Beckenrand'
           },
+          // Offene / bevorstehende Einsätze (>= 2026-12-26)
           {
             id: 'e2',
             standort: 'Hallenbad',
             mitarbeiter_id: 'lisa',
-            datum: offsetISO(0),
+            datum: '2026-12-26',
             start: '18:00',
             ende: '20:30',
             status: 'krank_gesucht',
             notiz: 'Abendreinigung vor Schließung'
           },
           {
-            id: 'e2b',
-            standort: 'Freibad',
-            mitarbeiter_id: 'sabine',
-            datum: offsetISO(1),
-            start: '09:00',
-            ende: '11:30',
-            status: 'krank_gesucht',
-            notiz: 'Sanitärhaus Freibad'
-          },
-          {
             id: 'e3',
             standort: 'Hallenbad',
             mitarbeiter_id: 'anna',
-            datum: offsetISO(1),
+            datum: '2026-12-26',
             start: '08:00',
             ende: '11:00',
             status: 'ausstehend',
-            notiz: 'Frühreinigung'
+            notiz: 'Frühreinigung Feiertag'
           },
           {
             id: 'e4',
             standort: 'Freibad',
             mitarbeiter_id: 'sabine',
-            datum: offsetISO(2),
+            datum: '2026-12-26',
             start: '10:00',
-            ende: '12:30',
+            ende: '12:00',
             status: 'bestaetigt',
             notiz: 'Winterkontrolle Sanitärgebäude'
           },
@@ -792,7 +864,7 @@
             id: 'e5',
             standort: 'Hallenbad',
             mitarbeiter_id: 'sabine',
-            datum: offsetISO(2),
+            datum: '2026-12-26',
             start: '14:00',
             ende: '17:00',
             status: 'abgelehnt',
@@ -800,41 +872,46 @@
           },
           {
             id: 'e6',
-            standort: 'Hallenbad',
-            mitarbeiter_id: 'lisa',
-            datum: offsetISO(3),
-            start: '09:00',
+            standort: 'Freibad',
+            mitarbeiter_id: 'anna',
+            datum: '2026-12-28',
+            start: '08:00',
             ende: '12:00',
             status: 'bestaetigt',
-            notiz: 'Vormittagsreinigung'
+            notiz: 'Montagsreinigung Technik & Foyer'
           },
           {
             id: 'e7',
-            standort: 'Freibad',
-            mitarbeiter_id: 'anna',
-            datum: offsetISO(5),
-            start: '11:00',
-            ende: '14:00',
-            status: 'ausstehend',
-            notiz: 'Wochencheck'
+            standort: 'Hallenbad',
+            mitarbeiter_id: 'lisa',
+            datum: '2026-12-28',
+            start: '13:00',
+            ende: '17:00',
+            status: 'bestaetigt',
+            notiz: 'Nachmittagsdienst Hallenbad'
           }
         ],
         protokoll: [
-          { id: 'p1', text: 'Lisa: Hallenbad ' + offsetISO(0) + ' (18:00–20:30) → Krank / Ersatz gesucht.', zeit: nowTimestampDE() },
-          { id: 'p2', text: 'Anna: Hallenbad ' + offsetISO(0) + ' (14:00–16:30) → Bestätigt.', zeit: nowTimestampDE() }
-        ]
+          { id: 'p1', text: 'Lisa hat Einsatz am 26.12. (18:00–20:30, Hallenbad) krank gemeldet – Einspringen gesucht.', zeit: '25.12.2026, 21:15' },
+          { id: 'p2', text: 'Sabine hat Einsatz am 26.12. (14:00–17:00, Hallenbad) abgelehnt.', zeit: '25.12.2026, 17:40' },
+          { id: 'p3', text: 'Anna hat Einsatz am 25.12. (14:00–16:30, Hallenbad) bestätigt.', zeit: '25.12.2026, 09:10' },
+          { id: 'p4', text: 'Leitung hat den Plan für den 25.12. und 26.12. angelegt.', zeit: '24.12.2026, 16:00' }
+        ],
+        leitungNachrichten: []
       };
     }
 
     // =========================================================================
-    // 3. STATE LADEN & SPEICHERN
+    // 2. STATE LADEN & SPEICHERN (localStorage)
     // =========================================================================
     let state = loadState();
     let logOpen = false;
     let toastTimer = null;
     let reassignTargetId = null;
+    let pendingConfirmAction = null;
+    let swapNoteTargetShiftId = null;
     let recentlyClaimedId = null;
-    let isClaimAnimating = false;
+    let claimingShiftId = null;
 
     function loadState() {
       try {
@@ -842,11 +919,15 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.einsaetze) && Array.isArray(parsed.protokoll)) {
-            return { ...getDefaultState(), ...parsed };
+            return {
+              ...getDefaultState(),
+              ...parsed,
+              leitungNachrichten: Array.isArray(parsed.leitungNachrichten) ? parsed.leitungNachrichten : []
+            };
           }
         }
       } catch (e) {
-        console.warn('localStorage load failed:', e);
+        console.warn('localStorage konnte nicht geladen werden:', e);
       }
       return getDefaultState();
     }
@@ -854,31 +935,47 @@
     function saveState() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        localStorage.setItem('baeder_app_lang', state.lang);
       } catch (e) {
-        console.warn('localStorage save failed:', e);
+        console.warn('localStorage konnte nicht gespeichert werden:', e);
       }
     }
 
     // =========================================================================
-    // 4. HILFSFUNKTIONEN & i18n
+    // 3. HILFSFUNKTIONEN & ÜBERSETZUNGEN
     // =========================================================================
     function t(key, vars = {}) {
       const dict = TRANSLATIONS[state.lang] || TRANSLATIONS.de;
-      let str = dict[key] !== undefined ? dict[key] : (TRANSLATIONS.de[key] || key);
-      Object.keys(vars).forEach(k => {
-        str = str.replace(`{${k}}`, vars[k]);
-      });
+      let str = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : (TRANSLATIONS.de[key] || key);
+      for (const [k, v] of Object.entries(vars)) {
+        str = str.replaceAll(`{${k}}`, String(v));
+      }
       return str;
-    }
-
-    function localizePool(pool) {
-      return pool === 'Hallenbad' ? t('poolIndoor') : t('poolOutdoor');
     }
 
     function getWorkerName(id) {
       const m = MITARBEITER.find(x => x.id === id);
-      return m ? m.name : id;
+      return m ? m.name : 'Unbekannt';
+    }
+
+    function localizePool(pool) {
+      if (pool === 'Hallenbad') return t('poolHallenbad');
+      if (pool === 'Freibad') return t('poolFreibad');
+      return pool || '';
+    }
+
+    function formatDateLocalized(isoDate) {
+      if (!isoDate) return '';
+      const [y, m, d] = isoDate.split('-');
+      let prefix = '';
+      if (isoDate === '2026-12-25') prefix = t('tomorrowPrefix');
+      if (isoDate === '2026-12-26') prefix = t('todayPrefix');
+      return `${prefix}${d}.${m}.${y}`;
+    }
+
+    function formatShortDate(isoDate) {
+      if (!isoDate) return '';
+      const [, m, d] = isoDate.split('-');
+      return `${d}.${m}.`;
     }
 
     function toMinutes(timeStr) {
@@ -886,65 +983,20 @@
       return h * 60 + m;
     }
 
-    function getShiftDurationHours(e) {
-      return Math.max(0, (toMinutes(e.ende) - toMinutes(e.start)) / 60);
+    function getShiftHours(start, ende) {
+      const diff = toMinutes(ende) - toMinutes(start);
+      return diff > 0 ? diff / 60 : 0;
     }
 
-    function formatHours(h) {
-      return Number.isInteger(h) ? `${h}` : h.toFixed(1).replace('.', state.lang === 'en' ? '.' : ',');
-    }
-
-    function formatDateLabel(isoDate) {
-      if (!isoDate) return '';
-      const [y, m, d] = isoDate.split('-');
-      const todayIso = offsetISO(0);
-      const tomorrowIso = offsetISO(1);
-      const prefix = isoDate === todayIso ? `${t('today')} · ` : (isoDate === tomorrowIso ? `${t('tomorrow')} · ` : '');
-      return `${prefix}${d}.${m}.${y}`;
-    }
-
-    function formatShortDate(isoDate) {
-      const [y, m, d] = isoDate.split('-');
-      return `${d}.${m}.`;
+    function formatHours(val) {
+      const rounded = Math.round(val * 10) / 10;
+      return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace('.', ',');
     }
 
     function nowTimestampDE() {
       const d = new Date();
       const pad = n => String(n).padStart(2, '0');
       return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    }
-
-    // Kalender-Status: Dunkelblau = geleistet, Hellblau = bevorstehend
-    function isWorkedShift(e) {
-      if (e.status === 'erledigt') return true;
-      const todayIso = offsetISO(0);
-      if (e.status === 'bestaetigt' && e.datum < todayIso) return true;
-      return false;
-    }
-
-    function isUpcomingShift(e) {
-      const todayIso = offsetISO(0);
-      if (e.status === 'bestaetigt' && e.datum >= todayIso) return true;
-      if (e.status === 'ausstehend' && e.datum >= todayIso) return true;
-      return false;
-    }
-
-    // Überstundenberechnung pro Mitarbeiter und Tag (> DAILY_STANDARD_HOURS)
-    function calculateOvertimeHours(shifts) {
-      const groupedByWorkerAndDay = {};
-      shifts.forEach(e => {
-        if (!isWorkedShift(e) && !isUpcomingShift(e)) return;
-        const key = `${e.mitarbeiter_id}__${e.datum}`;
-        groupedByWorkerAndDay[key] = (groupedByWorkerAndDay[key] || 0) + getShiftDurationHours(e);
-      });
-
-      let overtimeTotal = 0;
-      Object.values(groupedByWorkerAndDay).forEach(dayHours => {
-        if (dayHours > DAILY_STANDARD_HOURS) {
-          overtimeTotal += dayHours - DAILY_STANDARD_HOURS;
-        }
-      });
-      return overtimeTotal;
     }
 
     function addLog(text) {
@@ -960,7 +1012,7 @@
       el.textContent = msg;
       el.classList.remove('hidden');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
     }
 
     function sortEinsaetze(list) {
@@ -985,37 +1037,64 @@
 
     function getStatusBadge(status) {
       switch (status) {
-        case 'erledigt':
-          return { label: t('statusDone'), cls: 'bg-blue-900 text-white border-blue-950' };
         case 'bestaetigt':
-          return { label: t('statusConfirmed'), cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+          return { label: t('statusConfirmed'), cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', dot: 'bg-emerald-500' };
         case 'ausstehend':
-          return { label: t('statusPending'), cls: 'bg-amber-100 text-amber-800 border-amber-200' };
+          return { label: t('statusPending'), cls: 'bg-amber-100 text-amber-800 border-amber-200', dot: 'bg-amber-500' };
         case 'abgelehnt':
-          return { label: t('statusDeclined'), cls: 'bg-slate-200 text-slate-700 border-slate-300' };
+          return { label: t('statusDeclined'), cls: 'bg-slate-200 text-slate-700 border-slate-300', dot: 'bg-rose-500' };
         case 'krank_gesucht':
-          return { label: t('statusSick'), cls: 'bg-orange-600 text-white border-orange-700' };
+          return { label: t('statusSick'), cls: 'bg-orange-600 text-white border-orange-700', dot: 'bg-white' };
         default:
-          return { label: status, cls: 'bg-slate-100 text-slate-700 border-slate-200' };
+          return { label: status, cls: 'bg-slate-100 text-slate-700 border-slate-200', dot: 'bg-slate-400' };
       }
     }
 
-    function prefersReducedMotion() {
-      return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // =========================================================================
+    // 4. SIDE-DRAWER MENÜ & NAVIGATION
+    // =========================================================================
+    function openDrawer() {
+      document.getElementById('drawerBackdrop').classList.remove('hidden');
+      document.getElementById('sideDrawer').classList.remove('-translate-x-full');
     }
 
-    // =========================================================================
-    // 5. AKTIONEN
-    // =========================================================================
-    function setLanguage(lang) {
-      state.lang = lang;
-      document.documentElement.lang = lang;
+    function closeDrawer() {
+      document.getElementById('sideDrawer').classList.add('-translate-x-full');
+      document.getElementById('drawerBackdrop').classList.add('hidden');
+    }
+
+    function selectViewFromDrawer(viewName) {
+      state.view = viewName;
+      saveState();
+      closeDrawer();
+      render();
+    }
+
+    function setCalSubTab(subTab) {
+      state.calSubTab = subTab;
       saveState();
       render();
     }
 
-    function setTab(tab) {
-      state.tab = tab;
+    function shiftCalMonth(delta) {
+      const [yStr, mStr] = state.calMonthKey.split('-');
+      const date = new Date(Number(yStr), Number(mStr) - 1 + delta, 1);
+      const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      state.calMonthKey = nextKey;
+      state.selectedDay = `${nextKey}-01`;
+      saveState();
+      render();
+    }
+
+    function selectCalendarDay(isoDate) {
+      state.selectedDay = isoDate;
+      saveState();
+      render();
+    }
+
+    function setLanguage(lang) {
+      state.lang = TRANSLATIONS[lang] ? lang : 'de';
+      document.documentElement.lang = state.lang;
       saveState();
       render();
     }
@@ -1032,11 +1111,15 @@
       render();
     }
 
+    // =========================================================================
+    // 5. AKTIONEN, SICHERHEITSABFRAGEN & "ICH SPRINGE EIN"-ANIMATION
+    // =========================================================================
     function confirmShift(id) {
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
       e.status = 'bestaetigt';
-      addLog(`${getWorkerName(state.currentWorkerId)}: ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}) → ${t('statusConfirmed')}`);
+      const workerName = getWorkerName(state.currentWorkerId);
+      addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('statusConfirmed')}`);
       saveState();
       render();
       showToast(t('toastConfirmed'));
@@ -1045,180 +1128,233 @@
     function declineShift(id) {
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
-      e.status = 'abgelehnt';
-      addLog(`${getWorkerName(state.currentWorkerId)}: ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}) → ${t('statusDeclined')}`);
-      saveState();
-      render();
-      showToast(t('toastDeclined'));
+      openConfirmActionModal('decline', e, () => {
+        e.status = 'abgelehnt';
+        const workerName = getWorkerName(state.currentWorkerId);
+        addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('statusDeclined')}`);
+        saveState();
+        render();
+        showToast(t('toastDeclined'));
+      });
     }
 
     function reportSick(id) {
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
-      e.status = 'krank_gesucht';
-      const actor = state.tab === 'leitung' ? t('tabLead') : getWorkerName(state.currentWorkerId);
-      addLog(`${actor}: ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}) → ${t('statusSick')}`);
-      saveState();
-      render();
-      showToast(t('toastSick'));
+      openConfirmActionModal('sick', e, () => {
+        e.status = 'krank_gesucht';
+        const actor = state.view === 'leitung' ? t('menuLeitung') : getWorkerName(state.currentWorkerId);
+        addLog(`${actor} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('statusSick')}`);
+        saveState();
+        render();
+        showToast(t('toastSick'));
+      });
     }
 
-    function markDone(id) {
-      const e = state.einsaetze.find(x => x.id === id);
-      if (!e) return;
-      e.status = 'erledigt';
-      addLog(`${t('tabLead')}: ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}, ${getWorkerName(e.mitarbeiter_id)}) → ${t('statusDone')}`);
-      saveState();
-      render();
-      showToast(t('toastDone'));
+    function openConfirmActionModal(type, shift, onYes) {
+      pendingConfirmAction = onYes;
+      const iconEl = document.getElementById('confirmActionIcon');
+      const titleEl = document.getElementById('confirmActionTitle');
+      const descEl = document.getElementById('confirmActionDesc');
+      const yesBtn = document.getElementById('confirmActionYesBtn');
+      const noBtn = document.getElementById('confirmActionNoBtn');
+
+      const vars = {
+        date: formatShortDate(shift.datum),
+        start: shift.start,
+        end: shift.ende,
+        pool: localizePool(shift.standort)
+      };
+
+      titleEl.textContent = t('confirmActionTitle');
+      noBtn.textContent = t('btnNo');
+      yesBtn.textContent = t('btnYes');
+
+      if (type === 'sick') {
+        iconEl.textContent = '🤒';
+        descEl.textContent = t('confirmSickText', vars);
+        yesBtn.className = 'py-3 rounded-2xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700 shadow-sm transition-colors cursor-pointer';
+      } else {
+        iconEl.textContent = '🤔';
+        descEl.textContent = t('confirmDeclineText', vars);
+        yesBtn.className = 'py-3 rounded-2xl bg-slate-800 text-white font-bold text-sm hover:bg-slate-900 shadow-sm transition-colors cursor-pointer';
+      }
+
+      document.getElementById('confirmActionModal').classList.remove('hidden');
     }
 
-    function takeOverShift(id, btnElement) {
-      if (isClaimAnimating) return;
+    function closeConfirmActionModal() {
+      document.getElementById('confirmActionModal').classList.add('hidden');
+      pendingConfirmAction = null;
+    }
+
+    function executeConfirmedAction() {
+      const action = pendingConfirmAction;
+      closeConfirmActionModal();
+      if (typeof action === 'function') {
+        action();
+      }
+    }
+
+    // "Ich springe ein":
+    // 1. Kachel zieht sich zur visuellen Bestätigung zusammen (.is-claiming)
+    // 2. Überschneidung prüfen & Einsatz übernehmen
+    // 3. Neu rendern, sodass die Kachel an ihrem jeweiligen Standort (Hallenbad/Freibad) landet & sanft einrastet (.is-arriving)
+    function takeOverShift(id, btnEl = null) {
+      if (claimingShiftId) return;
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
 
       const newName = getWorkerName(state.currentWorkerId);
-      const conflict = findOverlap(e.standort, e.datum, e.start, e.ende, e.id);
-      if (conflict) {
-        showToast('⚠️ ' + t('errOverlap', {
+      const overlap = findOverlap(e.standort, e.datum, e.start, e.ende, e.id);
+      if (overlap) {
+        showToast(t('errTakeOverOverlap', {
           pool: localizePool(e.standort),
-          name: getWorkerName(conflict.mitarbeiter_id),
-          start: conflict.start,
-          end: conflict.ende
+          worker: getWorkerName(overlap.mitarbeiter_id),
+          start: overlap.start,
+          end: overlap.ende
         }));
         return;
       }
 
-      isClaimAnimating = true;
-      const card = btnElement ? btnElement.closest('[data-shift-id]') : document.querySelector(`[data-shift-id="${id}"]`);
-      const feedbackBadge = card ? card.querySelector('[data-claim-feedback]') : null;
+      claimingShiftId = id;
+      const card = btnEl ? btnEl.closest('[data-shift-id]') : document.querySelector(`[data-shift-id="${id}"]`);
+      if (card) {
+        card.classList.add('is-claiming');
+      }
+      if (btnEl) {
+        btnEl.textContent = t('btnClaiming');
+        btnEl.disabled = true;
+      }
 
-      const commitClaim = () => {
+      setTimeout(() => {
+        const oldName = getWorkerName(e.mitarbeiter_id);
         e.mitarbeiter_id = state.currentWorkerId;
         e.status = 'bestaetigt';
+        addLog(`${newName} → ${oldName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) · ${t('btnTakeOver')}`);
         recentlyClaimedId = id;
-        addLog(`${newName} → ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}) [${t('statusConfirmed')}]`);
+        claimingShiftId = null;
         saveState();
         render();
-        showToast(t('toastTookOver', { name: newName }));
 
         const landedCard = document.querySelector(`[data-shift-id="${id}"]`);
         if (landedCard) {
           landedCard.classList.add('is-arriving');
-          landedCard.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+          landedCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           setTimeout(() => {
             landedCard.classList.remove('is-arriving');
-            if (recentlyClaimedId === id) recentlyClaimedId = null;
-            isClaimAnimating = false;
-          }, 460);
-        } else {
-          recentlyClaimedId = null;
-          isClaimAnimating = false;
+            if (recentlyClaimedId === id) {
+              recentlyClaimedId = null;
+            }
+          }, 600);
         }
-      };
 
-      if (card && !prefersReducedMotion()) {
-        card.classList.add('is-claiming');
-        if (feedbackBadge) {
-          feedbackBadge.classList.remove('hidden');
-        }
-        setTimeout(commitClaim, 360);
-      } else {
-        commitClaim();
-      }
+        showToast(t('toastTakeOver', {
+          worker: newName,
+          pool: localizePool(e.standort)
+        }));
+      }, 360);
     }
 
-    // Kalender-Navigation & Filter
-    function changeCalMonth(delta) {
-      state.calMonth += delta;
-      if (state.calMonth > 11) {
-        state.calMonth = 0;
-        state.calYear++;
-      } else if (state.calMonth < 0) {
-        state.calMonth = 11;
-        state.calYear--;
-      }
-      saveState();
-      render();
-    }
-
-    function setCalWorkerFilter(workerId) {
-      state.calWorkerFilter = workerId;
-      saveState();
-      render();
-    }
-
-    function selectCalDate(isoDate) {
-      state.calSelectedDate = isoDate;
-      saveState();
-      render();
-    }
-
-    // Gesamtübersicht / Schichtplan-Filter & Tausch-Notiz
-    function setRosterDateScope(scope) {
-      state.rosterDateScope = scope;
-      saveState();
-      render();
-    }
-
-    function setRosterWorkerFilter(workerId) {
-      state.rosterWorkerFilter = workerId;
-      saveState();
-      render();
-    }
-
-    function logSwapRequest(shiftId) {
+    function recordSwapNote(shiftId) {
       const e = state.einsaetze.find(x => x.id === shiftId);
       if (!e) return;
-      const workerName = getWorkerName(e.mitarbeiter_id);
-      const { freeColleagues } = getColleagueAvailabilityForShift(e);
-      const freeNames = freeColleagues.length > 0
-        ? freeColleagues.map(m => m.name).join(', ')
-        : t('rosterNoBusy');
+      swapNoteTargetShiftId = shiftId;
+      const targetWorker = getWorkerName(e.mitarbeiter_id);
+      const poolLabel = localizePool(e.standort);
+      const dateLabel = formatShortDate(e.datum);
 
-      addLog(t('rosterSwapLogged', {
-        worker: workerName,
-        pool: localizePool(e.standort),
-        date: formatShortDate(e.datum),
-        start: e.start,
-        end: e.ende,
-        free: freeNames
-      }));
-      saveState();
-      render();
-      showToast(t('toastSwapLogged'));
+      document.getElementById('txtSwapModalTitle').textContent = t('swapModalTitle');
+      document.getElementById('txtLabelSwapMessage').textContent = t('labelSwapMessage');
+      document.getElementById('txtBtnCancelSwapNote').textContent = t('btnCancel');
+      document.getElementById('txtBtnSendSwapNote').textContent = t('btnSendSwapNote');
+      document.getElementById('swapNoteShiftSummary').textContent =
+        `${targetWorker} · ${poolLabel} · ${dateLabel} · ${e.start}–${e.ende}`;
+
+      const msgInput = document.getElementById('swapNoteMessage');
+      msgInput.value = '';
+      msgInput.placeholder = t('placeholderSwapMessage', { worker: targetWorker });
+
+      document.getElementById('swapNoteModal').classList.remove('hidden');
+      msgInput.focus();
     }
 
-    function getColleagueAvailabilityForShift(shift) {
-      const sStart = toMinutes(shift.start);
-      const sEnd = toMinutes(shift.ende);
+    function closeSwapNoteModal() {
+      document.getElementById('swapNoteModal').classList.add('hidden');
+      swapNoteTargetShiftId = null;
+    }
 
-      const busyIds = new Set();
-      state.einsaetze.forEach(other => {
-        if (other.id === shift.id) return;
-        if (other.datum !== shift.datum) return;
-        if (other.status === 'abgelehnt') return;
-        const oStart = toMinutes(other.start);
-        const oEnd = toMinutes(other.ende);
-        if (sStart < oEnd && oStart < sEnd) {
-          busyIds.add(other.mitarbeiter_id);
-        }
+    function handleSwapNoteSubmit(event) {
+      event.preventDefault();
+      if (!swapNoteTargetShiftId) return;
+      const e = state.einsaetze.find(x => x.id === swapNoteTargetShiftId);
+      if (!e) return;
+
+      const customMessage = document.getElementById('swapNoteMessage').value.trim();
+      const actor = getWorkerName(state.currentWorkerId);
+      const targetWorker = getWorkerName(e.mitarbeiter_id);
+      const poolLabel = localizePool(e.standort);
+      const dateLabel = formatShortDate(e.datum);
+
+      const summaryText = t('msgSwapFromTo', {
+        sender: actor,
+        worker: targetWorker,
+        pool: poolLabel,
+        date: dateLabel,
+        start: e.start,
+        end: e.ende
       });
 
-      const otherColleagues = MITARBEITER.filter(m => m.id !== shift.mitarbeiter_id);
-      const busyColleagues = otherColleagues.filter(m => busyIds.has(m.id));
-      const freeColleagues = otherColleagues.filter(m => !busyIds.has(m.id));
-      return { busyColleagues, freeColleagues };
+      state.leitungNachrichten.unshift({
+        id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        sender: actor,
+        targetWorker,
+        standort: e.standort,
+        datum: e.datum,
+        start: e.start,
+        ende: e.ende,
+        summary: summaryText,
+        note: customMessage,
+        zeit: nowTimestampDE(),
+        read: false
+      });
+
+      addLog(t('logSwapNote', {
+        actor,
+        worker: targetWorker,
+        pool: poolLabel,
+        date: dateLabel,
+        start: e.start,
+        end: e.ende
+      }));
+
+      saveState();
+      closeSwapNoteModal();
+      render();
+      showToast(t('swapNoteSaved', {
+        worker: targetWorker,
+        date: dateLabel,
+        start: e.start,
+        end: e.ende
+      }));
     }
 
-    // Modals
+    function markLeadMessageRead(msgId) {
+      const msg = state.leitungNachrichten.find(m => m.id === msgId);
+      if (!msg) return;
+      msg.read = true;
+      saveState();
+      render();
+    }
+
+    // Leitung: Neuen Einsatz anlegen
     function openCreateModal() {
       document.getElementById('createError').classList.add('hidden');
-      document.getElementById('newDatum').value = offsetISO(1);
+      document.getElementById('newDatum').value = state.selectedDay || REFERENCE_DATE;
       document.getElementById('newStart').value = '14:00';
       document.getElementById('newEnde').value = '16:30';
       document.getElementById('newNotiz').value = '';
+      document.getElementById('newNotiz').placeholder = t('placeholderNotiz');
       if (state.filter !== 'Alle') {
         document.getElementById('newStandort').value = state.filter;
       }
@@ -1251,7 +1387,7 @@
       if (conflict) {
         errText.textContent = t('errOverlap', {
           pool: localizePool(standort),
-          name: getWorkerName(conflict.mitarbeiter_id),
+          worker: getWorkerName(conflict.mitarbeiter_id),
           start: conflict.start,
           end: conflict.ende
         });
@@ -1270,26 +1406,27 @@
         status: 'ausstehend',
         notiz
       });
-      addLog(`${t('tabLead')}: + ${getWorkerName(mitarbeiter_id)} · ${localizePool(standort)} ${formatShortDate(datum)} (${start}–${ende})`);
+      addLog(`${t('menuLeitung')}: ${getWorkerName(mitarbeiter_id)} (${localizePool(standort)}, ${formatShortDate(datum)} ${start}–${ende}) +`);
       saveState();
       closeCreateModal();
       render();
       showToast(t('toastCreated'));
     }
 
+    // Leitung: Neu zuweisen
     function openReassignModal(id) {
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
       reassignTargetId = id;
       document.getElementById('reassignInfo').textContent =
-        `${localizePool(e.standort)} · ${formatDateLabel(e.datum)} · ${e.start}–${e.ende}`;
+        `${localizePool(e.standort)} · ${formatDateLocalized(e.datum)} · ${e.start}–${e.ende}`;
 
       const container = document.getElementById('reassignButtons');
       container.innerHTML = MITARBEITER.map(m => `
-        <button onclick="performReassign('${m.id}')"
-          class="w-full py-3 px-4 rounded-2xl border border-slate-200 hover:border-sky-400 hover:bg-sky-50 font-bold text-slate-800 flex items-center justify-between transition-colors">
+        <button type="button" onclick="performReassign('${m.id}')"
+          class="w-full py-3 px-4 rounded-2xl border border-slate-200 hover:border-sky-400 hover:bg-sky-50 font-bold text-slate-800 flex items-center justify-between transition-colors cursor-pointer">
           <span>${m.name}</span>
-          <span class="text-xs text-sky-600 font-semibold">${m.id === e.mitarbeiter_id ? t('currentlyAssigned') : t('assignArrow')}</span>
+          <span class="text-xs text-sky-600 font-semibold">${m.id === e.mitarbeiter_id ? t('currentAssigned') : t('assignArrow')}</span>
         </button>
       `).join('');
 
@@ -1306,104 +1443,157 @@
       if (!e) return;
       e.mitarbeiter_id = newWorkerId;
       e.status = 'ausstehend';
-      addLog(`${t('tabLead')}: ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}) → ${getWorkerName(newWorkerId)}`);
+      addLog(`${t('menuLeitung')}: ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}) → ${getWorkerName(newWorkerId)}`);
       saveState();
       closeReassignModal();
       render();
-      showToast(t('toastReassigned', { name: getWorkerName(newWorkerId) }));
+      showToast(t('toastReassigned', { worker: getWorkerName(newWorkerId) }));
     }
 
+    // Protokoll & Reset
     function toggleLog() {
       logOpen = !logOpen;
       document.getElementById('logPanel').classList.toggle('hidden', !logOpen);
       document.getElementById('logChevron').style.transform = logOpen ? 'rotate(180deg)' : 'rotate(0deg)';
     }
 
-    function openResetModal() { document.getElementById('resetModal').classList.remove('hidden'); }
-    function closeResetModal() { document.getElementById('resetModal').classList.add('hidden'); }
+    function openResetModal() {
+      document.getElementById('resetModal').classList.remove('hidden');
+    }
+    function closeResetModal() {
+      document.getElementById('resetModal').classList.add('hidden');
+    }
     function confirmReset() {
+      const currentLang = state.lang;
       localStorage.removeItem(STORAGE_KEY);
-      state = getDefaultState();
+      state = { ...getDefaultState(), lang: currentLang };
+      saveState();
       closeResetModal();
       render();
       showToast(t('toastReset'));
     }
 
     // =========================================================================
-    // 6. RENDERING & ANSICHTEN
+    // 6. RENDERING
     // =========================================================================
-    function applyStaticTranslations() {
+    function applyChromeTranslations() {
+      document.title = t('appTitle');
       document.getElementById('langSelect').value = state.lang;
+      document.getElementById('txtDrawerBrand').textContent = t('appTitle');
+      document.getElementById('txtMenuPutzkraft').textContent = t('menuPutzkraft');
+      document.getElementById('txtMenuLeitung').textContent = t('menuLeitung');
+      document.getElementById('txtMenuKalenderTeamplan').textContent = t('menuKalenderTeamplan');
+      document.getElementById('txtDrawerReset').textContent = t('drawerReset');
+
       document.getElementById('txtAppTitle').textContent = t('appTitle');
-      document.getElementById('txtAppSubtitle').innerHTML = `<span>🏊</span> ${t('appSubtitle')}`;
-      document.getElementById('txtTabWorker').textContent = t('tabWorker');
-      document.getElementById('txtTabLead').textContent = t('tabLead');
-      document.getElementById('txtTabCalendar').textContent = t('tabCalendar');
-      document.getElementById('txtTabRoster').textContent = t('tabRoster');
+      document.getElementById('txtSubtitle').innerHTML = `<span>🏊</span> ${t('subtitle')}`;
       document.getElementById('txtLoggedInAs').textContent = t('loggedInAs');
-      document.getElementById('txtFilterAll').textContent = t('filterAll');
-      document.getElementById('txtFilterIndoor').textContent = t('poolIndoor');
-      document.getElementById('txtFilterOutdoor').textContent = t('poolOutdoor');
+
+      const viewLabels = {
+        putzkraft: t('menuPutzkraft'),
+        leitung: t('menuLeitung'),
+        kalender_teamplan: t('menuKalenderTeamplan')
+      };
+      document.getElementById('currentViewBadge').textContent = viewLabels[state.view] || t('menuPutzkraft');
+
+      // Ungelesene Nachrichten für die Leitung im Drawer & Header anzeigen
+      const unreadCount = (state.leitungNachrichten || []).filter(m => !m.read).length;
+      const drawerBadge = document.getElementById('drawerLeadBadge');
+      if (drawerBadge) {
+        drawerBadge.textContent = String(unreadCount);
+        drawerBadge.classList.toggle('hidden', unreadCount === 0);
+        drawerBadge.classList.toggle('inline-flex', unreadCount > 0);
+      }
+      const headerDot = document.getElementById('headerLeadUnreadDot');
+      if (headerDot) {
+        headerDot.classList.toggle('hidden', unreadCount === 0);
+      }
+
+      // Drawer aktive Markierung
+      ['putzkraft', 'leitung', 'kalender_teamplan'].forEach(v => {
+        const idMap = {
+          putzkraft: 'menuItemPutzkraft',
+          leitung: 'menuItemLeitung',
+          kalender_teamplan: 'menuItemKalenderTeamplan'
+        };
+        const btn = document.getElementById(idMap[v]);
+        if (!btn) return;
+        const active = state.view === v;
+        btn.className = active
+          ? 'w-full px-4 py-3.5 rounded-2xl text-left font-extrabold text-sm flex items-center justify-between bg-sky-50 text-sky-700 border border-sky-200 transition-all cursor-pointer'
+          : 'w-full px-4 py-3.5 rounded-2xl text-left font-bold text-sm flex items-center justify-between text-slate-700 hover:bg-slate-100 border border-transparent transition-all cursor-pointer';
+      });
+
+      // Standort-Filter-Labels
+      document.querySelectorAll('.filter-tab').forEach(btn => {
+        const f = btn.dataset.filter;
+        if (f === 'Alle') btn.textContent = t('filterAll');
+        else if (f === 'Hallenbad') btn.textContent = t('poolHallenbad');
+        else if (f === 'Freibad') btn.textContent = t('poolFreibad');
+
+        const active = state.filter === f;
+        btn.className = active
+          ? 'filter-tab py-2 rounded-xl text-sm font-bold bg-white text-slate-900 shadow-sm transition-all cursor-pointer'
+          : 'filter-tab py-2 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer';
+      });
+
+      // Modals & Protokoll & Footer
       document.getElementById('txtLogTitle').textContent = t('logTitle');
-      document.getElementById('txtLocalSaveHint').textContent = t('localSaveHint');
-      document.getElementById('txtResetDemo').textContent = t('resetDemo');
-      document.getElementById('txtModalCreateTitle').textContent = t('modalCreateTitle');
-      document.getElementById('txtLabelLocation').textContent = t('labelLocation');
-      document.getElementById('optIndoor').textContent = t('poolIndoor');
-      document.getElementById('optOutdoor').textContent = t('poolOutdoor');
-      document.getElementById('txtLabelWorker').textContent = t('labelWorker');
-      document.getElementById('txtLabelDate').textContent = t('labelDate');
+      document.getElementById('txtFooterNote').textContent = t('footerNote');
+      document.getElementById('txtFooterReset').textContent = t('footerReset');
+
+      document.getElementById('txtCreateModalTitle').textContent = t('createModalTitle');
+      document.getElementById('txtLabelStandort').textContent = t('labelStandort');
+      document.getElementById('txtLabelMitarbeiter').textContent = t('labelMitarbeiter');
+      document.getElementById('txtLabelDatum').textContent = t('labelDatum');
       document.getElementById('txtLabelStart').textContent = t('labelStart');
-      document.getElementById('txtLabelEnd').textContent = t('labelEnd');
-      document.getElementById('txtLabelNote').textContent = t('labelNote');
-      document.getElementById('newNotiz').placeholder = t('notePlaceholder');
-      document.getElementById('txtBtnCancel').textContent = t('btnCancel');
+      document.getElementById('txtLabelEnde').textContent = t('labelEnde');
+      document.getElementById('txtLabelNotiz').textContent = t('labelNotiz');
+      document.getElementById('txtBtnCancelCreate').textContent = t('btnCancel');
       document.getElementById('txtBtnSaveShift').textContent = t('btnSaveShift');
-      document.getElementById('txtModalReassignTitle').textContent = t('modalReassignTitle');
-      document.getElementById('txtBtnReassignCancel').textContent = t('btnCancel');
-      document.getElementById('txtModalResetTitle').textContent = t('modalResetTitle');
-      document.getElementById('txtModalResetDesc').textContent = t('modalResetDesc');
-      document.getElementById('txtBtnResetCancel').textContent = t('btnCancel');
-      document.getElementById('txtBtnResetConfirm').textContent = t('btnResetConfirm');
+
+      document.querySelector('#newStandort option[value="Hallenbad"]').textContent = t('poolHallenbad');
+      document.querySelector('#newStandort option[value="Freibad"]').textContent = t('poolFreibad');
+
+      document.getElementById('txtReassignTitle').textContent = t('reassignTitle');
+      document.getElementById('txtBtnCancelReassign').textContent = t('btnCancel');
+
+      document.getElementById('txtResetTitle').textContent = t('resetTitle');
+      document.getElementById('txtResetDesc').textContent = t('resetDesc');
+      document.getElementById('txtBtnCancelReset').textContent = t('btnCancel');
+      document.getElementById('txtBtnConfirmReset').textContent = t('btnConfirmReset');
     }
 
     function render() {
-      applyStaticTranslations();
+      applyChromeTranslations();
 
-      const activeCls = 'py-2 px-2 rounded-xl text-xs font-bold bg-white text-sky-700 shadow-sm transition-all flex items-center justify-center gap-1.5 min-w-0';
-      const inactiveCls = 'py-2 px-2 rounded-xl text-xs font-semibold text-white/85 hover:bg-white/10 transition-all flex items-center justify-center gap-1.5 min-w-0';
-      document.getElementById('tabWorker').className = state.tab === 'putzkraft' ? activeCls : inactiveCls;
-      document.getElementById('tabLead').className = state.tab === 'leitung' ? activeCls : inactiveCls;
-      document.getElementById('tabCalendar').className = state.tab === 'kalender' ? activeCls : inactiveCls;
-      document.getElementById('tabRoster').className = state.tab === 'gesamtplan' ? activeCls : inactiveCls;
+      // Mitarbeiter-Auswahl bei Putzkraft sowie Kalender & Teamplan einblenden
+      const showWorkerBar = state.view === 'putzkraft' || state.view === 'kalender_teamplan';
+      document.getElementById('workerSelectorWrap').classList.toggle('hidden', !showWorkerBar);
 
-      document.getElementById('workerSelectorWrap').classList.toggle('hidden', state.tab !== 'putzkraft');
-      document.getElementById('workerSelect').innerHTML = MITARBEITER.map(m =>
+      const sel = document.getElementById('workerSelect');
+      sel.innerHTML = MITARBEITER.map(m =>
         `<option value="${m.id}" ${m.id === state.currentWorkerId ? 'selected' : ''}>${m.name}</option>`
       ).join('');
 
-      document.querySelectorAll('.filter-tab').forEach(btn => {
-        const active = btn.dataset.filter === state.filter;
-        btn.className = active
-          ? 'filter-tab py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition-all'
-          : 'filter-tab py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all';
-      });
+      // Standort-Filter bei Putzkraft & Leitung einblenden
+      const showLocationFilter = state.view === 'putzkraft' || state.view === 'leitung';
+      document.getElementById('locationFilterWrap').classList.toggle('hidden', !showLocationFilter);
 
       const filtered = sortEinsaetze(
         state.einsaetze.filter(e => state.filter === 'Alle' || e.standort === state.filter)
       );
 
       const main = document.getElementById('mainContent');
-      if (state.tab === 'putzkraft') {
+      if (state.view === 'putzkraft') {
         main.innerHTML = renderWorkerView(filtered);
-      } else if (state.tab === 'leitung') {
+      } else if (state.view === 'leitung') {
         main.innerHTML = renderLeadView(filtered);
-      } else if (state.tab === 'kalender') {
-        main.innerHTML = renderCalendarView(filtered);
       } else {
-        main.innerHTML = renderRosterView(filtered);
+        main.innerHTML = renderCalendarAndTeamPlanView();
       }
 
+      // Änderungsprotokoll
       document.getElementById('logCountBadge').textContent = state.protokoll.length;
       const logPanel = document.getElementById('logPanel');
       if (state.protokoll.length === 0) {
@@ -1418,64 +1608,114 @@
       }
     }
 
-    function renderWorkerShiftCard(e) {
+    function renderShiftCardByLocation(e, mode) {
       const badge = getStatusBadge(e.status);
-      const highlightClaim = recentlyClaimedId === e.id ? 'ring-2 ring-emerald-500' : '';
+      const isJustClaimed = recentlyClaimedId === e.id;
+      const borderCls = isJustClaimed
+        ? 'border-emerald-500 bg-emerald-50/60 ring-2 ring-emerald-300'
+        : (e.status === 'krank_gesucht'
+            ? 'border-orange-400 bg-gradient-to-br from-orange-50 to-rose-50'
+            : 'border-slate-200 bg-white');
+
+      let actionsHtml = '';
+      if (mode === 'open') {
+        actionsHtml = `
+          <p class="text-xs text-orange-800 mt-2">${t('assignedWorkerLabel')} <strong>${getWorkerName(e.mitarbeiter_id)}</strong></p>
+          <button type="button" onclick="takeOverShift('${e.id}', this)"
+            class="w-full mt-3 py-3 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-[0.99] text-white font-bold text-sm shadow-md transition-all cursor-pointer">
+            ${t('btnTakeOver')}
+          </button>
+        `;
+      } else if (mode === 'mine') {
+        if (isJustClaimed) {
+          actionsHtml = `
+            <div class="mt-3 flex items-center justify-between bg-emerald-100/80 border border-emerald-200 text-emerald-900 rounded-xl px-3 py-2 text-xs font-bold">
+              <span>${t('claimedBadge')} · ${localizePool(e.standort)}</span>
+              <button type="button" onclick="reportSick('${e.id}')" class="underline text-rose-700 hover:text-rose-800 cursor-pointer">
+                ${t('btnSick')}
+              </button>
+            </div>
+          `;
+        } else if (e.status === 'ausstehend') {
+          actionsHtml = `
+            <div class="grid grid-cols-2 gap-2.5 mt-3.5">
+              <button type="button" onclick="confirmShift('${e.id}')"
+                class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition-colors cursor-pointer">
+                ${t('btnYesCan')}
+              </button>
+              <button type="button" onclick="declineShift('${e.id}')"
+                class="py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm transition-colors cursor-pointer">
+                ${t('btnDecline')}
+              </button>
+            </div>
+          `;
+        } else if (e.status === 'bestaetigt') {
+          actionsHtml = `
+            <button type="button" onclick="reportSick('${e.id}')"
+              class="w-full mt-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-sm transition-colors cursor-pointer">
+              ${t('btnSick')}
+            </button>
+          `;
+        } else if (e.status === 'abgelehnt') {
+          actionsHtml = `
+            <p class="text-xs text-slate-500 mt-3 bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+              ${t('declinedNote')}
+            </p>
+          `;
+        }
+      }
+
       return `
-        <article data-shift-id="${e.id}" class="shift-card bg-white border border-slate-200 ${highlightClaim} rounded-2xl p-4 shadow-sm">
+        <article data-shift-id="${e.id}" class="shift-card border ${borderCls} rounded-2xl p-4 shadow-sm">
           <div class="flex items-center justify-between gap-2 mb-2">
             <span class="text-xs font-bold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-100 px-2.5 py-1 rounded-full">
               ${localizePool(e.standort)}
             </span>
             <span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge.cls}">
-              ${badge.label}
+              ${isJustClaimed ? t('claimedBadge') : badge.label}
             </span>
           </div>
-          <div class="text-lg font-extrabold text-slate-900">${formatDateLabel(e.datum)}</div>
+          <div class="text-lg font-extrabold text-slate-900">${formatDateLocalized(e.datum)}</div>
           <div class="text-base font-bold text-slate-700 mt-0.5">⏰ ${e.start} – ${e.ende}</div>
           ${e.notiz ? `<p class="text-xs text-slate-500 mt-1.5">📝 ${e.notiz}</p>` : ''}
-
-          ${e.status === 'ausstehend' ? `
-            <div class="grid grid-cols-2 gap-2.5 mt-3.5">
-              <button onclick="confirmShift('${e.id}')"
-                class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition-colors">
-                ${t('btnConfirm')}
-              </button>
-              <button onclick="declineShift('${e.id}')"
-                class="py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm transition-colors">
-                ${t('btnDecline')}
-              </button>
-            </div>
-          ` : ''}
-
-          ${e.status === 'bestaetigt' ? `
-            <button onclick="reportSick('${e.id}')"
-              class="w-full mt-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-sm transition-colors">
-              ${t('btnSick')}
-            </button>
-          ` : ''}
-
-          ${e.status === 'abgelehnt' ? `
-            <p class="text-xs text-slate-500 mt-3 bg-slate-50 rounded-xl p-2.5 border border-slate-100">
-              ${t('declinedNote')}
-            </p>
-          ` : ''}
+          ${actionsHtml}
         </article>
       `;
+    }
+
+    function renderLocationGroups(shifts, mode, emptyText) {
+      if (shifts.length === 0) {
+        return `<div class="bg-white border border-slate-200 rounded-2xl p-5 text-center text-sm text-slate-500">${emptyText}</div>`;
+      }
+
+      const poolsToShow = state.filter === 'Alle' ? ['Hallenbad', 'Freibad'] : [state.filter];
+      const blocks = poolsToShow.map(pool => {
+        const poolShifts = shifts.filter(s => s.standort === pool);
+        if (poolShifts.length === 0) return '';
+        const icon = pool === 'Hallenbad' ? '🏊' : '☀️';
+        return `
+          <div data-location-group="${pool}" class="space-y-2.5">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <span>${icon}</span>
+                <span>${localizePool(pool)}</span>
+              </span>
+              <span class="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">${poolShifts.length}</span>
+            </div>
+            <div class="space-y-3">
+              ${poolShifts.map(e => renderShiftCardByLocation(e, mode)).join('')}
+            </div>
+          </div>
+        `;
+      }).filter(Boolean);
+
+      return `<div class="space-y-4">${blocks.join('')}</div>`;
     }
 
     function renderWorkerView(filtered) {
       const openShifts = filtered.filter(e => e.status === 'krank_gesucht');
       const myShifts = filtered.filter(e => e.mitarbeiter_id === state.currentWorkerId && e.status !== 'krank_gesucht');
       const otherShifts = filtered.filter(e => e.mitarbeiter_id !== state.currentWorkerId && (e.status === 'bestaetigt' || e.status === 'ausstehend'));
-
-      const locationsToShow = state.filter === 'Alle' ? ['Hallenbad', 'Freibad'] : [state.filter];
-      const myShiftsByPool = locationsToShow
-        .map(pool => ({
-          pool,
-          items: myShifts.filter(e => e.standort === pool)
-        }))
-        .filter(group => group.items.length > 0);
 
       let html = '';
 
@@ -1484,35 +1724,9 @@
           <section>
             <div class="flex items-center gap-2 mb-2.5">
               <span class="w-2.5 h-2.5 rounded-full bg-orange-600 animate-pulse"></span>
-              <h2 class="text-sm font-extrabold text-orange-800 uppercase tracking-wide">${t('secOpenShifts')}</h2>
+              <h2 class="text-sm font-extrabold text-orange-800 uppercase tracking-wide">${t('openShiftsTitle')}</h2>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              ${openShifts.map(e => `
-                <article data-shift-id="${e.id}" class="shift-card bg-gradient-to-br from-orange-50 to-rose-50 border-2 border-orange-400 rounded-2xl p-4 shadow-sm">
-                  <div class="flex items-center justify-between gap-2 mb-2">
-                    <span class="text-xs font-bold uppercase tracking-wide text-orange-700 bg-orange-100 px-2.5 py-1 rounded-full">
-                      ${localizePool(e.standort)}
-                    </span>
-                    <div class="flex items-center gap-1.5">
-                      <span data-claim-feedback class="hidden text-xs font-extrabold bg-emerald-600 text-white px-2.5 py-1 rounded-full">
-                        ${t('claimConfirmedBadge')}
-                      </span>
-                      <span class="text-xs font-bold bg-orange-600 text-white px-2.5 py-1 rounded-full">
-                        ${t('statusSick')}
-                      </span>
-                    </div>
-                  </div>
-                  <div class="text-lg font-extrabold text-slate-900">${formatDateLabel(e.datum)}</div>
-                  <div class="text-base font-bold text-slate-700 mt-0.5">⏰ ${e.start} – ${e.ende}</div>
-                  ${e.notiz ? `<p class="text-xs text-slate-600 mt-1.5">📝 ${e.notiz}</p>` : ''}
-                  <p class="text-xs text-orange-800 mt-2">${t('prevAssigned')} <strong>${getWorkerName(e.mitarbeiter_id)}</strong></p>
-                  <button onclick="takeOverShift('${e.id}', this)"
-                    class="w-full mt-3 py-3 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-[0.99] text-white font-bold text-sm shadow-md transition-all">
-                    ${t('btnTakeOver')}
-                  </button>
-                </article>
-              `).join('')}
-            </div>
+            ${renderLocationGroups(openShifts, 'open', '')}
           </section>
         `;
       }
@@ -1520,30 +1734,16 @@
       html += `
         <section>
           <h2 class="text-sm font-extrabold text-slate-700 uppercase tracking-wide mb-2.5">
-            ${t('secMyShifts')} (${getWorkerName(state.currentWorkerId)})
+            ${t('myShiftsTitle')} (${getWorkerName(state.currentWorkerId)})
           </h2>
-          ${myShiftsByPool.length === 0
-            ? `<div class="bg-white border border-slate-200 rounded-2xl p-5 text-center text-sm text-slate-500">${t('noAssignedShifts')}</div>`
-            : `<div class="space-y-4">
-                ${myShiftsByPool.map(group => `
-                  <div class="space-y-2.5">
-                    <div class="text-xs font-extrabold text-sky-800 uppercase tracking-wider px-1 flex items-center gap-1.5">
-                      <span>🏊</span> ${localizePool(group.pool)} (${group.items.length})
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      ${group.items.map(renderWorkerShiftCard).join('')}
-                    </div>
-                  </div>
-                `).join('')}
-              </div>`
-          }
+          ${renderLocationGroups(myShifts, 'mine', t('noMyShifts'))}
         </section>
       `;
 
       html += `
         <section>
           <h2 class="text-sm font-extrabold text-slate-700 uppercase tracking-wide mb-2.5">
-            ${t('secOtherShifts')}
+            ${t('otherShiftsTitle')}
           </h2>
           ${otherShifts.length === 0
             ? `<div class="bg-white border border-slate-200 rounded-2xl p-4 text-center text-xs text-slate-500">${t('noOtherShifts')}</div>`
@@ -1554,7 +1754,7 @@
                     <div class="px-4 py-3 flex items-center justify-between gap-2">
                       <div>
                         <div class="text-sm font-bold text-slate-800">${localizePool(e.standort)} · ${formatShortDate(e.datum)} (${e.start}–${e.ende})</div>
-                        <div class="text-xs text-slate-500 mt-0.5">${t('occupiedBy')} <strong>${getWorkerName(e.mitarbeiter_id)}</strong></div>
+                        <div class="text-xs text-slate-500 mt-0.5">${t('bookedBy')} <strong>${getWorkerName(e.mitarbeiter_id)}</strong></div>
                       </div>
                       <span class="text-[11px] font-bold px-2 py-1 rounded-full border shrink-0 ${badge.cls}">
                         ${badge.label}
@@ -1571,62 +1771,96 @@
     }
 
     function renderLeadView(filtered) {
+      const unreadMessages = (state.leitungNachrichten || []).filter(m => !m.read);
+
+      const inboxHtml = `
+        <section class="bg-white border ${unreadMessages.length > 0 ? 'border-amber-300 ring-1 ring-amber-200' : 'border-slate-200'} rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="text-base">✉️</span>
+              <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wide">${t('leadInboxTitle')}</h2>
+            </div>
+            <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${
+              unreadMessages.length > 0
+                ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                : 'bg-slate-100 text-slate-600'
+            }">${unreadMessages.length}</span>
+          </div>
+
+          ${unreadMessages.length === 0
+            ? `<p class="text-xs text-slate-500 py-1">${t('leadInboxEmpty')}</p>`
+            : `<div class="space-y-2.5">
+                ${unreadMessages.map(msg => `
+                  <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/90 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-amber-900">
+                      <span>🔄 ${msg.sender} → ${msg.targetWorker} (${localizePool(msg.standort)})</span>
+                      <span class="text-amber-700/80 font-semibold">${msg.zeit}</span>
+                    </div>
+                    <p class="text-xs font-bold text-slate-900">${msg.summary}</p>
+                    ${msg.note ? `<p class="text-xs text-slate-700 bg-white/90 border border-amber-200/70 rounded-lg px-2.5 py-1.5 italic">„${msg.note}“</p>` : ''}
+                    <div class="pt-1 flex justify-end">
+                      <button type="button" onclick="markLeadMessageRead('${msg.id}')"
+                        class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer">
+                        ${t('btnMarkRead')}
+                      </button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </section>
+      `;
+
       return `
+        ${inboxHtml}
+
         <section>
-          <button onclick="openCreateModal()"
-            class="w-full py-3.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2">
-            <span class="text-lg leading-none">＋</span> ${t('btnCreateNew')}
+          <button type="button" onclick="openCreateModal()"
+            class="w-full py-3.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer">
+            <span class="text-lg leading-none">＋</span> ${t('btnNewShift')}
           </button>
         </section>
 
         <section>
           <div class="flex items-center justify-between mb-2.5">
-            <h2 class="text-sm font-extrabold text-slate-700 uppercase tracking-wide">${t('secAllShifts')} (${filtered.length})</h2>
+            <h2 class="text-sm font-extrabold text-slate-700 uppercase tracking-wide">${t('allShiftsTitle')} (${filtered.length})</h2>
           </div>
 
           ${filtered.length === 0
-            ? `<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-sm text-slate-500">${t('noShiftsFound')}</div>`
-            : `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ? `<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-sm text-slate-500">${t('noShiftsFilter')}</div>`
+            : `<div class="space-y-3">
                 ${filtered.map(e => {
                   const badge = getStatusBadge(e.status);
                   return `
-                    <article class="bg-white border ${e.status === 'krank_gesucht' ? 'border-orange-300 ring-1 ring-orange-200' : 'border-slate-200'} rounded-2xl p-4 shadow-sm flex flex-col justify-between">
-                      <div>
-                        <div class="flex items-center justify-between gap-2 mb-2">
-                          <span class="text-xs font-bold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-100 px-2.5 py-1 rounded-full">
-                            ${localizePool(e.standort)}
-                          </span>
-                          <span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge.cls}">
-                            ${badge.label}
-                          </span>
-                        </div>
-
-                        <div class="flex items-baseline justify-between gap-2">
-                          <div class="text-base font-extrabold text-slate-900">${formatDateLabel(e.datum)}</div>
-                          <div class="text-sm font-bold text-slate-700">${e.start}–${e.ende}</div>
-                        </div>
-
-                        <div class="text-sm text-slate-600 mt-1">
-                          ${t('labelWorker')}: <strong class="text-slate-900">${getWorkerName(e.mitarbeiter_id)}</strong>
-                        </div>
-                        ${e.notiz ? `<p class="text-xs text-slate-500 mt-1">📝 ${e.notiz}</p>` : ''}
+                    <article data-shift-id="${e.id}" class="shift-card bg-white border ${e.status === 'krank_gesucht' ? 'border-orange-300 ring-1 ring-orange-200' : 'border-slate-200'} rounded-2xl p-4 shadow-sm">
+                      <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-100 px-2.5 py-1 rounded-full">
+                          ${localizePool(e.standort)}
+                        </span>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge.cls}">
+                          ${badge.label}
+                        </span>
                       </div>
 
-                      <div class="flex flex-wrap gap-2 mt-3 pt-3 border-t border-slate-100">
-                        <button onclick="openReassignModal('${e.id}')"
-                          class="flex-1 py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition-colors">
+                      <div class="flex items-baseline justify-between gap-2">
+                        <div class="text-base font-extrabold text-slate-900">${formatDateLocalized(e.datum)}</div>
+                        <div class="text-sm font-bold text-slate-700">${e.start}–${e.ende}</div>
+                      </div>
+
+                      <div class="text-sm text-slate-600 mt-1">
+                        ${t('workerLabel')}: <strong class="text-slate-900">${getWorkerName(e.mitarbeiter_id)}</strong>
+                      </div>
+                      ${e.notiz ? `<p class="text-xs text-slate-500 mt-1">📝 ${e.notiz}</p>` : ''}
+
+                      <div class="flex gap-2 mt-3 pt-3 border-t border-slate-100">
+                        <button type="button" onclick="openReassignModal('${e.id}')"
+                          class="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition-colors cursor-pointer">
                           ${t('btnReassign')}
                         </button>
-                        ${e.status !== 'krank_gesucht' && e.status !== 'erledigt' ? `
-                          <button onclick="reportSick('${e.id}')"
-                            class="flex-1 py-2 px-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 font-bold text-xs transition-colors">
+                        ${e.status !== 'krank_gesucht' ? `
+                          <button type="button" onclick="reportSick('${e.id}')"
+                            class="flex-1 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 font-bold text-xs transition-colors cursor-pointer">
                             ${t('btnReleaseAll')}
-                          </button>
-                        ` : ''}
-                        ${e.status !== 'erledigt' ? `
-                          <button onclick="markDone('${e.id}')"
-                            class="flex-1 py-2 px-2 rounded-xl bg-blue-900 hover:bg-blue-950 text-white font-bold text-xs transition-colors">
-                            ${t('btnMarkDone')}
                           </button>
                         ` : ''}
                       </div>
@@ -1639,181 +1873,203 @@
       `;
     }
 
-    // =========================================================================
-    // 7. KALENDER-ÜBERSICHT (Dunkelblau = geleistet, Hellblau = bevorstehend, rechts Überstunden)
-    // =========================================================================
-    function renderCalendarView(filtered) {
-      const calShifts = filtered.filter(e =>
-        state.calWorkerFilter === 'Alle' || e.mitarbeiter_id === state.calWorkerFilter
+    function renderCalendarAndTeamPlanView() {
+      const subTabMyActive = state.calSubTab === 'meine_stunden';
+      const switcherHtml = `
+        <div class="bg-slate-200/80 p-1 rounded-2xl grid grid-cols-2 gap-1">
+          <button type="button" onclick="setCalSubTab('meine_stunden')"
+            class="py-2.5 px-3 rounded-xl text-sm font-extrabold transition-all cursor-pointer ${
+              subTabMyActive
+                ? 'bg-white text-sky-800 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }">
+            ${t('subTabMyHours')}
+          </button>
+          <button type="button" onclick="setCalSubTab('teamplan')"
+            class="py-2.5 px-3 rounded-xl text-sm font-extrabold transition-all cursor-pointer ${
+              !subTabMyActive
+                ? 'bg-white text-sky-800 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }">
+            ${t('subTabTeamPlan')}
+          </button>
+        </div>
+      `;
+
+      if (!subTabMyActive) {
+        return `${switcherHtml}${renderTeamPlanSection()}`;
+      }
+
+      return `${switcherHtml}${renderMyHoursCalendarSection()}`;
+    }
+
+    function renderMyHoursCalendarSection() {
+      const workerId = state.currentWorkerId;
+      const workerName = getWorkerName(workerId);
+      const [yStr, mStr] = state.calMonthKey.split('-');
+      const year = Number(yStr);
+      const monthIndex = Number(mStr) - 1;
+
+      const monthShifts = state.einsaetze.filter(e =>
+        e.mitarbeiter_id === workerId &&
+        e.datum.startsWith(`${state.calMonthKey}-`) &&
+        e.status !== 'abgelehnt'
       );
 
-      const monthPrefix = `${state.calYear}-${String(state.calMonth + 1).padStart(2, '0')}`;
-      const monthShifts = calShifts.filter(e => e.datum.startsWith(monthPrefix));
-
-      let workedHours = 0;
+      // Stunden pro Tag im Monat berechnen
+      const dailyHoursMap = {};
+      let doneHours = 0;
       let upcomingHours = 0;
-      monthShifts.forEach(e => {
-        const hrs = getShiftDurationHours(e);
-        if (isWorkedShift(e)) {
-          workedHours += hrs;
-        } else if (isUpcomingShift(e)) {
+      let overtimeHours = 0;
+
+      monthShifts.forEach(s => {
+        const hrs = getShiftHours(s.start, s.ende);
+        dailyHoursMap[s.datum] = (dailyHoursMap[s.datum] || 0) + hrs;
+        if (s.datum < REFERENCE_DATE) {
+          doneHours += hrs;
+        } else {
           upcomingHours += hrs;
         }
       });
-      const overtimeHours = calculateOvertimeHours(monthShifts);
 
-      const firstDay = new Date(state.calYear, state.calMonth, 1);
-      const daysInMonth = new Date(state.calYear, state.calMonth + 1, 0).getDate();
-      // Montag = 0 ... Sonntag = 6
-      const startWeekday = (firstDay.getDay() + 6) % 7;
-
-      const shiftsByDate = {};
-      monthShifts.forEach(e => {
-        if (!shiftsByDate[e.datum]) shiftsByDate[e.datum] = [];
-        shiftsByDate[e.datum].push(e);
+      Object.values(dailyHoursMap).forEach(dayTotal => {
+        if (dayTotal > 8) {
+          overtimeHours += (dayTotal - 8);
+        }
       });
 
+      const firstDay = new Date(year, monthIndex, 1);
+      const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+      // Montag = 0 ... Sonntag = 6
+      const startOffset = (firstDay.getDay() + 6) % 7;
+
+      const monthTitle = `${t('months')[monthIndex]} ${year}`;
+      const weekdays = t('weekdays');
+
       const cells = [];
-      for (let i = 0; i < startWeekday; i++) {
-        cells.push(`<div class="h-12 sm:h-14 rounded-xl bg-slate-50/50"></div>`);
+      for (let i = 0; i < startOffset; i++) {
+        cells.push(`<div class="h-12 rounded-xl bg-slate-50/60"></div>`);
       }
 
-      const todayIso = offsetISO(0);
       for (let day = 1; day <= daysInMonth; day++) {
-        const iso = `${monthPrefix}-${String(day).padStart(2, '0')}`;
-        const dayShifts = shiftsByDate[iso] || [];
-        const hasWorked = dayShifts.some(isWorkedShift);
-        const hasUpcoming = dayShifts.some(isUpcomingShift);
-        const isSelected = state.calSelectedDate === iso;
-        const isToday = iso === todayIso;
+        const isoDate = `${state.calMonthKey}-${String(day).padStart(2, '0')}`;
+        const hrs = dailyHoursMap[isoDate] || 0;
+        const isPast = isoDate < REFERENCE_DATE;
+        const isSelected = state.selectedDay === isoDate;
+        const hasOvertime = hrs > 8;
 
-        let dayColorCls = 'bg-white border-slate-200 text-slate-800 hover:border-sky-300';
-        if (hasWorked && !hasUpcoming) {
-          dayColorCls = 'bg-blue-900 border-blue-950 text-white shadow-xs';
-        } else if (hasUpcoming && !hasWorked) {
-          dayColorCls = 'bg-sky-200/90 border-sky-400 text-sky-950 font-bold';
-        } else if (hasWorked && hasUpcoming) {
-          dayColorCls = 'bg-gradient-to-br from-blue-900 to-sky-300 border-blue-900 text-white font-bold';
+        let tileCls = 'bg-slate-50 text-slate-700 border-slate-100 hover:bg-slate-100';
+        let hoursBadgeCls = '';
+
+        if (hrs > 0) {
+          if (isPast) {
+            // Dunkelblau für geleistete Stunden
+            tileCls = 'bg-blue-900 text-white border-blue-950 shadow-xs';
+            hoursBadgeCls = 'text-blue-100 font-bold';
+          } else {
+            // Hellblau für bevorstehende Stunden
+            tileCls = 'bg-sky-200 text-sky-950 border-sky-300 font-bold';
+            hoursBadgeCls = 'text-sky-900 font-extrabold';
+          }
         }
 
-        const ringCls = isSelected ? 'ring-2 ring-amber-400 ring-offset-1' : (isToday ? 'ring-1 ring-sky-600' : '');
+        const ringCls = isSelected ? 'ring-2 ring-amber-500 ring-offset-1' : '';
 
         cells.push(`
-          <button type="button" onclick="selectCalDate('${iso}')"
-            class="h-12 sm:h-14 rounded-xl border ${dayColorCls} ${ringCls} flex flex-col items-center justify-center transition-all relative cursor-pointer">
-            <span class="text-xs sm:text-sm font-extrabold leading-none">${day}</span>
-            ${dayShifts.length > 0 ? `
-              <span class="mt-1 flex items-center gap-1">
-                ${hasWorked ? '<span class="w-1.5 h-1.5 rounded-full bg-blue-200"></span>' : ''}
-                ${hasUpcoming ? '<span class="w-1.5 h-1.5 rounded-full bg-sky-700"></span>' : ''}
-              </span>
-            ` : ''}
+          <button type="button" onclick="selectCalendarDay('${isoDate}')"
+            class="h-12 rounded-xl border ${tileCls} ${ringCls} flex flex-col items-center justify-center relative transition-all cursor-pointer">
+            <span class="text-xs leading-none">${day}</span>
+            ${hrs > 0 ? `<span class="text-[10px] leading-tight mt-0.5 ${hoursBadgeCls}">${formatHours(hrs)}${t('kpiHoursUnit')}</span>` : ''}
+            ${hasOvertime ? `<span class="w-1.5 h-1.5 rounded-full bg-amber-400 ring-1 ring-slate-900/40 absolute top-1 right-1" title="${t('legendOvertimeDay')}"></span>` : ''}
           </button>
         `);
       }
 
-      const selectedDayShifts = sortEinsaetze(
-        calShifts.filter(e => e.datum === state.calSelectedDate)
+      const dayShifts = sortEinsaetze(
+        state.einsaetze.filter(e => e.mitarbeiter_id === workerId && e.datum === state.selectedDay)
       );
 
-      const monthName = t('months')[state.calMonth] || '';
-      const weekdayLabels = t('weekdays');
-
       return `
-        <!-- 3 KPI-Kacheln: Geleistete Stunden (dunkelblau), Bevorstehende Stunden (hellblau), Überstunden rechts daneben -->
+        <!-- 3 KPI-Kacheln: Geleistet (dunkelblau), Bevorstehend (hellblau), Überstunden -->
         <section class="grid grid-cols-3 gap-2.5">
-          <div class="bg-blue-900 text-white rounded-2xl p-3 sm:p-4 shadow-sm">
-            <div class="text-[11px] sm:text-xs font-semibold text-blue-200 leading-tight">${t('calWorkedHours')}</div>
-            <div class="text-xl sm:text-2xl font-extrabold mt-1">${formatHours(workedHours)} <span class="text-xs font-bold text-blue-200">${t('calHoursShort')}</span></div>
+          <div class="bg-blue-900 text-white rounded-2xl p-3 shadow-sm">
+            <div class="text-[11px] font-semibold text-blue-200 leading-tight">${t('kpiDone')}</div>
+            <div class="text-lg font-extrabold mt-1">${formatHours(doneHours)} <span class="text-xs font-semibold">${t('kpiHoursUnit')}</span></div>
           </div>
 
-          <div class="bg-sky-100 border border-sky-300 text-sky-950 rounded-2xl p-3 sm:p-4 shadow-sm">
-            <div class="text-[11px] sm:text-xs font-semibold text-sky-800 leading-tight">${t('calUpcomingHours')}</div>
-            <div class="text-xl sm:text-2xl font-extrabold mt-1">${formatHours(upcomingHours)} <span class="text-xs font-bold text-sky-800">${t('calHoursShort')}</span></div>
+          <div class="bg-sky-100 text-sky-950 border border-sky-200 rounded-2xl p-3 shadow-sm">
+            <div class="text-[11px] font-bold text-sky-800 leading-tight">${t('kpiUpcoming')}</div>
+            <div class="text-lg font-extrabold mt-1">${formatHours(upcomingHours)} <span class="text-xs font-bold">${t('kpiHoursUnit')}</span></div>
           </div>
 
-          <div class="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl p-3 sm:p-4 shadow-sm">
-            <div class="text-[11px] sm:text-xs font-semibold text-amber-800 leading-tight">${t('calOvertimeHours')}</div>
-            <div class="text-xl sm:text-2xl font-extrabold mt-1">${formatHours(overtimeHours)} <span class="text-xs font-bold text-amber-800">${t('calHoursShort')}</span></div>
-            <div class="text-[10px] font-semibold text-amber-700 mt-0.5">${t('calOvertimeFormula')}</div>
+          <div class="bg-amber-50 text-amber-950 border border-amber-200 rounded-2xl p-3 shadow-sm">
+            <div class="text-[11px] font-bold text-amber-800 leading-tight">${t('kpiOvertime')}</div>
+            <div class="text-lg font-extrabold mt-1">${formatHours(overtimeHours)} <span class="text-xs font-bold">${t('kpiHoursUnit')}</span></div>
           </div>
         </section>
 
-        <!-- Monatsnavigation & Mitarbeiter-Filter -->
-        <section class="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <button onclick="changeCalMonth(-1)" aria-label="Vorheriger Monat"
-              class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 font-extrabold text-slate-700 flex items-center justify-center transition-colors">
+        <!-- Monatskalender -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <button type="button" onclick="shiftCalMonth(-1)" aria-label="Vorheriger Monat"
+              class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center transition-colors cursor-pointer">
               ‹
             </button>
-            <div class="text-base sm:text-lg font-extrabold text-slate-900">
-              ${monthName} ${state.calYear}
+            <div class="text-center">
+              <div class="text-sm font-extrabold text-slate-900">${monthTitle}</div>
+              <div class="text-[11px] font-semibold text-slate-500">${workerName}</div>
             </div>
-            <button onclick="changeCalMonth(1)" aria-label="Nächster Monat"
-              class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 font-extrabold text-slate-700 flex items-center justify-center transition-colors">
+            <button type="button" onclick="shiftCalMonth(1)" aria-label="Nächster Monat"
+              class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center transition-colors cursor-pointer">
               ›
             </button>
           </div>
 
-          <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-            <span class="text-xs font-bold text-slate-500 uppercase tracking-wide">${t('calFilterWorker')}:</span>
-            <select onchange="setCalWorkerFilter(this.value)"
-              class="bg-slate-50 border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
-              <option value="Alle" ${state.calWorkerFilter === 'Alle' ? 'selected' : ''}>${t('calAllWorkers')}</option>
-              ${MITARBEITER.map(m => `<option value="${m.id}" ${state.calWorkerFilter === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}
-            </select>
-          </div>
-
-          <!-- Farblegende -->
-          <div class="flex flex-wrap items-center gap-3 text-xs font-semibold pt-1">
-            <span class="inline-flex items-center gap-1.5 text-blue-950">
-              <span class="w-3.5 h-3.5 rounded-md bg-blue-900 inline-block"></span>
-              ${t('calLegendWorked')}
+          <!-- Legende -->
+          <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600 mb-3 pb-2.5 border-b border-slate-100">
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-sm bg-blue-900 inline-block"></span>
+              <span>${t('legendDone')}</span>
             </span>
-            <span class="inline-flex items-center gap-1.5 text-sky-900">
-              <span class="w-3.5 h-3.5 rounded-md bg-sky-200 border border-sky-400 inline-block"></span>
-              ${t('calLegendUpcoming')}
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-sm bg-sky-200 border border-sky-300 inline-block"></span>
+              <span>${t('legendUpcoming')}</span>
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+              <span>${t('legendOvertimeDay')}</span>
             </span>
           </div>
 
           <!-- Wochentage -->
-          <div class="grid grid-cols-7 gap-1.5 text-center pt-1">
-            ${weekdayLabels.map(wd => `<div class="text-[11px] font-extrabold text-slate-400 uppercase py-1">${wd}</div>`).join('')}
+          <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400 mb-1.5">
+            ${weekdays.map(w => `<div>${w}</div>`).join('')}
           </div>
 
-          <!-- Kalender-Raster -->
+          <!-- Tage -->
           <div class="grid grid-cols-7 gap-1.5">
             ${cells.join('')}
           </div>
         </section>
 
-        <!-- Tagesdetails für das ausgewählte Datum -->
-        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="text-sm font-extrabold text-slate-900">${formatDateLabel(state.calSelectedDate)}</h3>
-            <span class="text-xs font-bold text-slate-500">${selectedDayShifts.length}</span>
+        <!-- Tagesdetails -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-700">${t('selectedDayTitle')}</h3>
+            <span class="text-xs font-bold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full">${formatDateLocalized(state.selectedDay)}</span>
           </div>
-
-          ${selectedDayShifts.length === 0
-            ? `<p class="text-xs sm:text-sm text-slate-500">${t('calNoShiftsDay')}</p>`
-            : `<div class="space-y-2.5">
-                ${selectedDayShifts.map(e => {
-                  const worked = isWorkedShift(e);
-                  const badge = getStatusBadge(e.status);
-                  const hrs = formatHours(getShiftDurationHours(e));
-                  const barCls = worked
-                    ? 'bg-blue-900 text-white border-blue-950'
-                    : 'bg-sky-100/90 text-sky-950 border-sky-300';
+          ${dayShifts.length === 0
+            ? `<p class="text-xs text-slate-500 py-2">${t('noDayShifts', { name: workerName })}</p>`
+            : `<div class="space-y-2">
+                ${dayShifts.map(s => {
+                  const badge = getStatusBadge(s.status);
                   return `
-                    <div class="rounded-xl border ${barCls} p-3 flex items-center justify-between gap-2">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
                       <div>
-                        <div class="text-sm font-extrabold">${getWorkerName(e.mitarbeiter_id)} · ${localizePool(e.standort)}</div>
-                        <div class="text-xs font-semibold opacity-90 mt-0.5">⏰ ${e.start}–${e.ende} (${hrs} ${t('calHoursShort')})</div>
-                        ${e.notiz ? `<div class="text-xs opacity-80 mt-0.5">📝 ${e.notiz}</div>` : ''}
+                        <div class="text-sm font-bold text-slate-900">${localizePool(s.standort)} · ${s.start}–${s.ende}</div>
+                        ${s.notiz ? `<div class="text-xs text-slate-500 mt-0.5">${s.notiz}</div>` : ''}
                       </div>
-                      <span class="text-[11px] font-bold px-2 py-1 rounded-full border bg-white/90 text-slate-800 border-white shrink-0">
-                        ${badge.label}
-                      </span>
+                      <span class="text-[11px] font-bold px-2 py-1 rounded-full border shrink-0 ${badge.cls}">${badge.label}</span>
                     </div>
                   `;
                 }).join('')}
@@ -1823,129 +2079,55 @@
       `;
     }
 
-    // =========================================================================
-    // 8. GESAMTÜBERSICHT SCHICHTPLAN (WER ARBEITET WANN / TAUSCH-HILFE)
-    // =========================================================================
-    function renderRosterView(filtered) {
-      const todayIso = offsetISO(0);
-      const scopedShifts = filtered.filter(e => {
-        if (state.rosterDateScope === 'upcoming' && e.datum < todayIso) return false;
-        if (state.rosterWorkerFilter !== 'Alle' && e.mitarbeiter_id !== state.rosterWorkerFilter) return false;
-        return true;
-      });
-
-      const groupedByDate = {};
-      scopedShifts.forEach(e => {
-        if (!groupedByDate[e.datum]) groupedByDate[e.datum] = [];
-        groupedByDate[e.datum].push(e);
-      });
-
-      const sortedDates = Object.keys(groupedByDate).sort((a, b) => a.localeCompare(b));
+    function renderTeamPlanSection() {
+      const allSorted = sortEinsaetze(state.einsaetze);
 
       return `
-        <!-- Header & Filter für Gesamtübersicht -->
-        <section class="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
-          <div>
-            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">${t('rosterTitle')}</h2>
-            <p class="text-xs text-slate-500 mt-0.5">${t('rosterSubtitle')}</p>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2">
-            <button onclick="setRosterDateScope('all')"
-              class="py-2 px-2.5 rounded-xl text-xs font-bold transition-colors ${state.rosterDateScope === 'all' ? 'bg-sky-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-              ${t('rosterAllDates')}
-            </button>
-            <button onclick="setRosterDateScope('upcoming')"
-              class="py-2 px-2.5 rounded-xl text-xs font-bold transition-colors ${state.rosterDateScope === 'upcoming' ? 'bg-sky-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-              ${t('rosterTodayOnward')}
-            </button>
-          </div>
-
-          <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-            <span class="text-xs font-bold text-slate-500 uppercase tracking-wide">${t('rosterFilterColleague')}:</span>
-            <select onchange="setRosterWorkerFilter(this.value)"
-              class="bg-slate-50 border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
-              <option value="Alle" ${state.rosterWorkerFilter === 'Alle' ? 'selected' : ''}>${t('rosterAllColleagues')}</option>
-              ${MITARBEITER.map(m => `<option value="${m.id}" ${state.rosterWorkerFilter === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}
-            </select>
-          </div>
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <h2 class="text-sm font-extrabold text-slate-900">${t('teamPlanTitle')}</h2>
+          <p class="text-xs text-slate-500 mt-1 leading-relaxed">${t('teamPlanHint')}</p>
         </section>
 
-        <!-- Tagesweise Team-Übersicht -->
-        ${sortedDates.length === 0
-          ? `<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-sm text-slate-500">${t('rosterNoMatchingShifts')}</div>`
-          : `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              ${sortedDates.map(datum => {
-                const dayList = sortEinsaetze(groupedByDate[datum]);
-                return `
-                  <section class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                    <div class="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
-                      <span class="text-sm font-extrabold text-slate-800">${formatDateLabel(datum)}</span>
-                      <span class="text-xs font-bold text-sky-700 bg-sky-100/80 px-2.5 py-0.5 rounded-full">${dayList.length}</span>
-                    </div>
+        <section class="space-y-2.5">
+          ${allSorted.map(e => {
+            const badge = getStatusBadge(e.status);
+            const workerName = getWorkerName(e.mitarbeiter_id);
+            const isMe = e.mitarbeiter_id === state.currentWorkerId;
+            return `
+              <article class="bg-white border ${isMe ? 'border-sky-300' : 'border-slate-200'} rounded-2xl p-3.5 shadow-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm font-extrabold text-slate-900">${workerName}</span>
+                    <span class="text-xs font-bold text-sky-700 bg-sky-50 border border-sky-100 px-2 py-0.5 rounded-full">
+                      ${localizePool(e.standort)}
+                    </span>
+                  </div>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">
+                    ${badge.label}
+                  </span>
+                </div>
 
-                    <div class="divide-y divide-slate-100">
-                      ${dayList.map(e => {
-                        const badge = getStatusBadge(e.status);
-                        const hrs = formatHours(getShiftDurationHours(e));
-                        const { busyColleagues, freeColleagues } = getColleagueAvailabilityForShift(e);
-                        const freeText = freeColleagues.length > 0
-                          ? freeColleagues.map(m => m.name).join(', ')
-                          : t('rosterNoBusy');
-                        const busyText = busyColleagues.length > 0
-                          ? busyColleagues.map(m => m.name).join(', ')
-                          : '–';
+                <div class="flex items-center justify-between gap-2 mt-2 text-xs text-slate-600 font-semibold">
+                  <span>📅 ${formatDateLocalized(e.datum)}</span>
+                  <span>⏰ ${e.start} – ${e.ende}</span>
+                </div>
 
-                        return `
-                          <div class="p-3.5 space-y-2">
-                            <div class="flex items-center justify-between gap-2">
-                              <div class="flex items-center gap-2 min-w-0">
-                                <span class="w-8 h-8 rounded-xl bg-sky-100 text-sky-800 font-extrabold text-xs flex items-center justify-center shrink-0">
-                                  ${getWorkerName(e.mitarbeiter_id).slice(0, 2).toUpperCase()}
-                                </span>
-                                <div class="min-w-0">
-                                  <div class="text-sm font-extrabold text-slate-900 truncate">${getWorkerName(e.mitarbeiter_id)}</div>
-                                  <div class="text-xs font-semibold text-slate-600">${localizePool(e.standort)} · ${e.start}–${e.ende} (${hrs} ${t('calHoursShort')})</div>
-                                </div>
-                              </div>
-                              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">
-                                ${badge.label}
-                              </span>
-                            </div>
+                ${e.notiz ? `<p class="text-xs text-slate-500 mt-1">📝 ${e.notiz}</p>` : ''}
 
-                            ${e.notiz ? `<p class="text-xs text-slate-500 pl-10">📝 ${e.notiz}</p>` : ''}
-
-                            <div class="ml-10 bg-slate-50 border border-slate-100 rounded-xl p-2.5 text-[11px] space-y-1">
-                              <div class="text-emerald-800 font-semibold">
-                                ✅ ${t('rosterFreeColleagues')} <span class="font-bold">${freeText}</span>
-                              </div>
-                              ${busyColleagues.length > 0 ? `
-                                <div class="text-slate-500">
-                                  🕒 ${t('rosterBusyColleagues')} <span class="font-semibold text-slate-700">${busyText}</span>
-                                </div>
-                              ` : ''}
-                            </div>
-
-                            <div class="ml-10 pt-0.5">
-                              <button onclick="logSwapRequest('${e.id}')"
-                                class="text-xs font-bold text-sky-700 hover:text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 px-3 py-1.5 rounded-xl transition-colors inline-flex items-center gap-1.5">
-                                <span>🔄</span> <span>${t('rosterBtnSwapHint')}</span>
-                              </button>
-                            </div>
-                          </div>
-                        `;
-                      }).join('')}
-                    </div>
-                  </section>
-                `;
-              }).join('')}
-            </div>`
-        }
+                <div class="mt-2.5 pt-2.5 border-t border-slate-100 flex justify-end">
+                  <button type="button" onclick="recordSwapNote('${e.id}')"
+                    class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-bold text-xs transition-colors cursor-pointer">
+                    🔄 ${t('btnSwapNote')}
+                  </button>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </section>
       `;
     }
 
-    // Initialer Start
-    document.documentElement.lang = state.lang;
+    // Initiales Rendern
     render();
   </script>
 </body>
