@@ -2123,11 +2123,46 @@
       if (!e) return;
       openConfirmActionModal('sick', e, async () => {
         e.status = 'krank_gesucht';
+        const actor = (state.view === 'leitung' || state.view === 'leitung_uebersicht')
+          ? t('menuLeitung')
+          : getWorkerName(state.currentWorkerId);
+        const poolLabel = localizePool(e.standort);
+        const dateLabel = formatShortDate(e.datum);
+        const summaryText = `🚨 ${actor} hat sich krank gemeldet (${poolLabel}, ${dateLabel} ${e.start}–${e.ende}) – ${t('statusSick')}`;
+
         if (sb && supabaseUser) {
-          await sb.from('shifts').update({ status: 'krank_gesucht' }).eq('id', id);
+          const { error: shiftErr } = await sb.from('shifts').update({ status: 'krank_gesucht' }).eq('id', id);
+          if (shiftErr) {
+            showToast(`Fehler beim Speichern: ${shiftErr.message}`);
+            return;
+          }
+          await sb.from('lead_messages').insert({
+            kind: 'info',
+            sender_id: supabaseUser.id,
+            reference_id: e.id,
+            summary: summaryText,
+            note: e.notiz || '',
+            is_read: false
+          });
+        } else {
+          if (!Array.isArray(state.leitungNachrichten)) state.leitungNachrichten = [];
+          state.leitungNachrichten.unshift({
+            id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            kind: 'info',
+            sender: actor,
+            targetWorker: '',
+            standort: e.standort,
+            datum: e.datum,
+            start: e.start,
+            ende: e.ende,
+            summary: summaryText,
+            note: e.notiz || '',
+            zeit: nowTimestampDE(),
+            read: false
+          });
         }
-        const actor = (state.view === 'leitung' || state.view === 'leitung_uebersicht') ? t('menuLeitung') : getWorkerName(state.currentWorkerId);
-        addLog(`${actor} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('statusSick')}`);
+
+        addLog(`${actor} (${poolLabel}, ${dateLabel} ${e.start}–${e.ende}) → ${t('statusSick')}`);
         saveState();
         render();
         showToast(t('toastSick'));
