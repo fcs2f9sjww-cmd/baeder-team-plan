@@ -24,6 +24,29 @@
     }
     .animate-slide-up { animation: slideUp 0.2s ease-out forwards; }
 
+    /* Smartphone-Modal sauber im sichtbaren Bereich halten (auch nach Zoom & mit Tastatur) */
+    .mobile-sheet-backdrop {
+      align-items: flex-start;
+      padding-top: max(12px, env(safe-area-inset-top));
+      padding-bottom: 16px;
+      padding-left: 12px;
+      padding-right: 12px;
+      overflow-y: auto;
+    }
+    @media (min-width: 640px) {
+      .mobile-sheet-backdrop {
+        align-items: center;
+        padding: 16px;
+      }
+    }
+    .mobile-sheet-card {
+      margin-top: auto;
+      margin-bottom: auto;
+      max-height: 100%;
+      overflow-y: auto;
+      transform: translate3d(0, 0, 0);
+    }
+
     /* Animation beim Klick auf "Ich springe ein": erst zusammenziehen, dann am Standort landen */
     .shift-card {
       transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
@@ -347,8 +370,8 @@
     </div>
 
     <!-- Modal: Tauschnotiz / Nachricht an die Leitung senden -->
-    <div id="swapNoteModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div class="bg-white w-full max-w-[440px] rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 animate-slide-up">
+    <div id="swapNoteModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex justify-center mobile-sheet-backdrop">
+      <div id="swapNoteCard" class="bg-white w-full max-w-[440px] rounded-3xl shadow-2xl p-5 animate-slide-up mobile-sheet-card">
         <div class="flex items-center justify-between mb-3">
           <h2 id="txtSwapModalTitle" class="text-lg font-extrabold text-slate-900">Tauschnotiz an Leitung</h2>
           <button type="button" onclick="closeSwapNoteModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold flex items-center justify-center cursor-pointer">✕</button>
@@ -358,7 +381,8 @@
           <div>
             <label id="txtLabelSwapMessage" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Nachricht an die Leitung (optional)</label>
             <textarea id="swapNoteMessage" rows="3"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+              onfocus="handleSwapTextareaFocus(this)"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
           </div>
           <div class="flex gap-2.5 pt-1">
             <button type="button" onclick="closeSwapNoteModal()" id="txtBtnCancelSwapNote"
@@ -381,7 +405,7 @@
     // 1. KONFIGURATION, ÜBERSETZUNGEN & BEISPIELDATEN
     // =========================================================================
     const STORAGE_KEY = 'baeder_team_plan_state_v2';
-    const REFERENCE_DATE = '2026-12-26'; // Referenztag: vor diesem Datum = geleistet, ab/an diesem Datum = bevorstehend
+    const REFERENCE_DATE = '2026-12-26';
 
     const MITARBEITER = [
       { id: 'anna', name: 'Anna' },
@@ -798,7 +822,6 @@
         currentWorkerId: 'anna',       // 'anna' | 'lisa' | 'sabine'
         filter: 'Alle',                // 'Alle' | 'Hallenbad' | 'Freibad'
         einsaetze: [
-          // Geleistete Stunden (< 2026-12-26)
           {
             id: 'e_past_1',
             standort: 'Hallenbad',
@@ -829,7 +852,6 @@
             status: 'bestaetigt',
             notiz: 'Umkleiden, Duschen & Beckenrand'
           },
-          // Offene / bevorstehende Einsätze (>= 2026-12-26)
           {
             id: 'e2',
             standort: 'Hallenbad',
@@ -1196,44 +1218,40 @@
       }
     }
 
-    // "Ich springe ein":
-    // 1. Kachel zieht sich zur visuellen Bestätigung zusammen (.is-claiming)
-    // 2. Überschneidung prüfen & Einsatz übernehmen
-    // 3. Neu rendern, sodass die Kachel an ihrem jeweiligen Standort (Hallenbad/Freibad) landet & sanft einrastet (.is-arriving)
-    function takeOverShift(id, btnEl = null) {
+    function takeOverShift(id, btnEl) {
       if (claimingShiftId) return;
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
 
-      const newName = getWorkerName(state.currentWorkerId);
-      const overlap = findOverlap(e.standort, e.datum, e.start, e.ende, e.id);
-      if (overlap) {
+      const conflict = findOverlap(e.standort, e.datum, e.start, e.ende, e.id);
+      if (conflict) {
         showToast(t('errTakeOverOverlap', {
           pool: localizePool(e.standort),
-          worker: getWorkerName(overlap.mitarbeiter_id),
-          start: overlap.start,
-          end: overlap.ende
+          worker: getWorkerName(conflict.mitarbeiter_id),
+          start: conflict.start,
+          end: conflict.ende
         }));
         return;
       }
 
       claimingShiftId = id;
-      const card = btnEl ? btnEl.closest('[data-shift-id]') : document.querySelector(`[data-shift-id="${id}"]`);
-      if (card) {
-        card.classList.add('is-claiming');
+      const cardEl = btnEl ? btnEl.closest('[data-shift-id]') : document.querySelector(`[data-shift-id="${id}"]`);
+      if (cardEl) {
+        cardEl.classList.add('is-claiming');
       }
       if (btnEl) {
-        btnEl.textContent = t('btnClaiming');
         btnEl.disabled = true;
+        btnEl.textContent = t('btnClaiming');
       }
 
       setTimeout(() => {
-        const oldName = getWorkerName(e.mitarbeiter_id);
+        const workerName = getWorkerName(state.currentWorkerId);
         e.mitarbeiter_id = state.currentWorkerId;
         e.status = 'bestaetigt';
-        addLog(`${newName} → ${oldName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) · ${t('btnTakeOver')}`);
         recentlyClaimedId = id;
         claimingShiftId = null;
+
+        addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('btnTakeOver')} (${t('statusConfirmed')})`);
         saveState();
         render();
 
@@ -1243,18 +1261,81 @@
           landedCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           setTimeout(() => {
             landedCard.classList.remove('is-arriving');
-            if (recentlyClaimedId === id) {
-              recentlyClaimedId = null;
-            }
-          }, 600);
+          }, 500);
         }
 
+        setTimeout(() => {
+          if (recentlyClaimedId === id) {
+            recentlyClaimedId = null;
+            render();
+          }
+        }, 2200);
+
         showToast(t('toastTakeOver', {
-          worker: newName,
+          worker: workerName,
           pool: localizePool(e.standort)
         }));
-      }, 360);
+      }, 320);
     }
+
+    function syncSwapModalViewport() {
+      const modal = document.getElementById('swapNoteModal');
+      const card = document.getElementById('swapNoteCard');
+      if (!modal || !card || modal.classList.contains('hidden')) return;
+
+      const vv = window.visualViewport;
+      if (vv) {
+        modal.style.top = `${vv.offsetTop}px`;
+        modal.style.left = `${vv.offsetLeft}px`;
+        modal.style.width = `${vv.width}px`;
+        modal.style.height = `${vv.height}px`;
+        modal.style.bottom = 'auto';
+        modal.style.right = 'auto';
+        card.style.maxHeight = `${Math.max(220, vv.height - 24)}px`;
+      } else {
+        modal.style.top = '0px';
+        modal.style.left = '0px';
+        modal.style.width = '100vw';
+        modal.style.height = '100vh';
+        card.style.maxHeight = '90vh';
+      }
+      card.scrollTop = 0;
+    }
+
+    function handleSwapTextareaFocus(el) {
+      syncSwapModalViewport();
+      setTimeout(() => {
+        syncSwapModalViewport();
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+      }, 220);
+    }
+
+    function resetSwapModalPosition() {
+      const modal = document.getElementById('swapNoteModal');
+      const card = document.getElementById('swapNoteCard');
+      if (modal) {
+        modal.style.top = '';
+        modal.style.left = '';
+        modal.style.width = '';
+        modal.style.height = '';
+        modal.style.bottom = '';
+        modal.style.right = '';
+        modal.scrollTop = 0;
+      }
+      if (card) {
+        card.style.maxHeight = '';
+        card.scrollTop = 0;
+      }
+    }
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncSwapModalViewport);
+      window.visualViewport.addEventListener('scroll', syncSwapModalViewport);
+    }
+    window.addEventListener('pagehide', closeSwapNoteModal);
+    window.addEventListener('pageshow', closeSwapNoteModal);
 
     function recordSwapNote(shiftId) {
       const e = state.einsaetze.find(x => x.id === shiftId);
@@ -1275,12 +1356,19 @@
       msgInput.value = '';
       msgInput.placeholder = t('placeholderSwapMessage', { worker: targetWorker });
 
+      resetSwapModalPosition();
       document.getElementById('swapNoteModal').classList.remove('hidden');
-      msgInput.focus();
+      syncSwapModalViewport();
+      setTimeout(() => syncSwapModalViewport(), 60);
     }
 
     function closeSwapNoteModal() {
+      const msgInput = document.getElementById('swapNoteMessage');
+      if (msgInput && document.activeElement === msgInput) {
+        msgInput.blur();
+      }
       document.getElementById('swapNoteModal').classList.add('hidden');
+      resetSwapModalPosition();
       swapNoteTargetShiftId = null;
     }
 
@@ -1496,7 +1584,6 @@
       };
       document.getElementById('currentViewBadge').textContent = viewLabels[state.view] || t('menuPutzkraft');
 
-      // Ungelesene Nachrichten für die Leitung im Drawer & Header anzeigen
       const unreadCount = (state.leitungNachrichten || []).filter(m => !m.read).length;
       const drawerBadge = document.getElementById('drawerLeadBadge');
       if (drawerBadge) {
@@ -1509,7 +1596,6 @@
         headerDot.classList.toggle('hidden', unreadCount === 0);
       }
 
-      // Drawer aktive Markierung
       ['putzkraft', 'leitung', 'kalender_teamplan'].forEach(v => {
         const idMap = {
           putzkraft: 'menuItemPutzkraft',
@@ -1524,7 +1610,6 @@
           : 'w-full px-4 py-3.5 rounded-2xl text-left font-bold text-sm flex items-center justify-between text-slate-700 hover:bg-slate-100 border border-transparent transition-all cursor-pointer';
       });
 
-      // Standort-Filter-Labels
       document.querySelectorAll('.filter-tab').forEach(btn => {
         const f = btn.dataset.filter;
         if (f === 'Alle') btn.textContent = t('filterAll');
@@ -1537,7 +1622,6 @@
           : 'filter-tab py-2 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer';
       });
 
-      // Modals & Protokoll & Footer
       document.getElementById('txtLogTitle').textContent = t('logTitle');
       document.getElementById('txtFooterNote').textContent = t('footerNote');
       document.getElementById('txtFooterReset').textContent = t('footerReset');
@@ -1567,7 +1651,6 @@
     function render() {
       applyChromeTranslations();
 
-      // Mitarbeiter-Auswahl bei Putzkraft sowie Kalender & Teamplan einblenden
       const showWorkerBar = state.view === 'putzkraft' || state.view === 'kalender_teamplan';
       document.getElementById('workerSelectorWrap').classList.toggle('hidden', !showWorkerBar);
 
@@ -1576,7 +1659,6 @@
         `<option value="${m.id}" ${m.id === state.currentWorkerId ? 'selected' : ''}>${m.name}</option>`
       ).join('');
 
-      // Standort-Filter bei Putzkraft & Leitung einblenden
       const showLocationFilter = state.view === 'putzkraft' || state.view === 'leitung';
       document.getElementById('locationFilterWrap').classList.toggle('hidden', !showLocationFilter);
 
@@ -1593,7 +1675,6 @@
         main.innerHTML = renderCalendarAndTeamPlanView();
       }
 
-      // Änderungsprotokoll
       document.getElementById('logCountBadge').textContent = state.protokoll.length;
       const logPanel = document.getElementById('logPanel');
       if (state.protokoll.length === 0) {
@@ -1916,7 +1997,6 @@
         e.status !== 'abgelehnt'
       );
 
-      // Stunden pro Tag im Monat berechnen
       const dailyHoursMap = {};
       let doneHours = 0;
       let upcomingHours = 0;
@@ -1940,7 +2020,6 @@
 
       const firstDay = new Date(year, monthIndex, 1);
       const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-      // Montag = 0 ... Sonntag = 6
       const startOffset = (firstDay.getDay() + 6) % 7;
 
       const monthTitle = `${t('months')[monthIndex]} ${year}`;
@@ -1963,11 +2042,9 @@
 
         if (hrs > 0) {
           if (isPast) {
-            // Dunkelblau für geleistete Stunden
             tileCls = 'bg-blue-900 text-white border-blue-950 shadow-xs';
             hoursBadgeCls = 'text-blue-100 font-bold';
           } else {
-            // Hellblau für bevorstehende Stunden
             tileCls = 'bg-sky-200 text-sky-950 border-sky-300 font-bold';
             hoursBadgeCls = 'text-sky-900 font-extrabold';
           }
@@ -1990,7 +2067,6 @@
       );
 
       return `
-        <!-- 3 KPI-Kacheln: Geleistet (dunkelblau), Bevorstehend (hellblau), Überstunden -->
         <section class="grid grid-cols-3 gap-2.5">
           <div class="bg-blue-900 text-white rounded-2xl p-3 shadow-sm">
             <div class="text-[11px] font-semibold text-blue-200 leading-tight">${t('kpiDone')}</div>
@@ -2008,7 +2084,6 @@
           </div>
         </section>
 
-        <!-- Monatskalender -->
         <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
           <div class="flex items-center justify-between mb-3">
             <button type="button" onclick="shiftCalMonth(-1)" aria-label="Vorheriger Monat"
@@ -2025,7 +2100,6 @@
             </button>
           </div>
 
-          <!-- Legende -->
           <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600 mb-3 pb-2.5 border-b border-slate-100">
             <span class="flex items-center gap-1.5">
               <span class="w-3 h-3 rounded-sm bg-blue-900 inline-block"></span>
@@ -2041,18 +2115,15 @@
             </span>
           </div>
 
-          <!-- Wochentage -->
           <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400 mb-1.5">
             ${weekdays.map(w => `<div>${w}</div>`).join('')}
           </div>
 
-          <!-- Tage -->
           <div class="grid grid-cols-7 gap-1.5">
             ${cells.join('')}
           </div>
         </section>
 
-        <!-- Tagesdetails -->
         <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
           <div class="flex items-center justify-between mb-2.5">
             <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-700">${t('selectedDayTitle')}</h3>
