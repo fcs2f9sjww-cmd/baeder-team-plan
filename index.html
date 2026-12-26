@@ -726,6 +726,8 @@
         vacationPendingNotice: '⏳ {name} hat Urlaub ({start} – {end}) angefragt – wartet auf Bestätigung durch die Leitung.',
         btnApproveVacation: '✓ Bestätigen',
         btnRejectVacation: 'Ablehnen',
+        confirmApproveVacationText: 'Möchtest du den Urlaub für {worker} ({start} – {end}) wirklich bestätigen?',
+        confirmRejectVacationText: 'Möchtest du die Urlaubsanfrage von {worker} ({start} – {end}) wirklich ablehnen?',
         confirmActionTitle: 'Aktion wirklich ausführen?',
         confirmSickText: 'Möchtest du dich für den Einsatz am {date} ({start}–{end}) im {pool} wirklich krank melden?',
         confirmTakeOverText: 'Möchtest du für {worker} am {date} von {start} bis {end} im {pool} einspringen?',
@@ -884,6 +886,8 @@
         vacationPendingNotice: '⏳ {name} requested vacation ({start} – {end}) – awaiting management approval.',
         btnApproveVacation: '✓ Approve',
         btnRejectVacation: 'Decline',
+        confirmApproveVacationText: 'Do you really want to approve the vacation for {worker} ({start} – {end})?',
+        confirmRejectVacationText: 'Do you really want to decline the vacation request from {worker} ({start} – {end})?',
         confirmActionTitle: 'Confirm this action?',
         confirmSickText: 'Do you really want to call in sick for the shift on {date} ({start}–{end}) at {pool}?',
         confirmTakeOverText: 'Do you want to cover for {worker} on {date} from {start} to {end} at {pool}?',
@@ -1042,6 +1046,8 @@
         vacationPendingNotice: '⏳ {name} побара одмор ({start} – {end}) – чека потврда од раководство.',
         btnApproveVacation: '✓ Потврди',
         btnRejectVacation: 'Одбиј',
+        confirmApproveVacationText: 'Дали навистина сакате да го потврдите одморот за {worker} ({start} – {end})?',
+        confirmRejectVacationText: 'Дали навистина сакате да го одбиете барањето за одмор на {worker} ({start} – {end})?',
         confirmActionTitle: 'Дали навистина да се изврши акцијата?',
         confirmSickText: 'Дали навистина сакате да пријавите болест за смената на {date} ({start}–{end}) во {pool}?',
         confirmTakeOverText: 'Дали сакате да замените за {worker} на {date} од {start} до {end} во {pool}?',
@@ -1200,6 +1206,8 @@
         vacationPendingNotice: '⏳ {name} запросил отпуск ({start} – {end}) – ожидает подтверждения руководства.',
         btnApproveVacation: '✓ Подтвердить',
         btnRejectVacation: 'Отклонить',
+        confirmApproveVacationText: 'Вы действительно хотите подтвердить отпуск для {worker} ({start} – {end})?',
+        confirmRejectVacationText: 'Вы действительно хотите отклонить запрос на отпуск от {worker} ({start} – {end})?',
         confirmActionTitle: 'Выполнить действие?',
         confirmSickText: 'Вы действительно хотите сообщить о болезни на смену {date} ({start}–{end}) в {pool}?',
         confirmTakeOverText: 'Вы хотите выйти на замену за {worker} {date} с {start} до {end} в {pool}?',
@@ -1669,47 +1677,59 @@
       const workerName = getWorkerName(req.mitarbeiter_id);
       const startShort = formatShortDate(req.von);
       const endShort = formatShortDate(req.bis);
-      const actor = t('menuLeitung');
 
-      if (approve) {
-        req.status = 'approved';
-        if (!Array.isArray(state.urlaube)) state.urlaube = [];
-        state.urlaube.unshift({
-          id: 'url_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          mitarbeiter_id: req.mitarbeiter_id,
-          von: req.von,
-          bis: req.bis,
-          notiz: req.notiz || '',
-          erstelltAm: nowTimestampDE()
-        });
-        addLog(t('vacationApprovedLog', {
-          actor,
+      openConfirmActionModal(
+        approve ? 'approve_vacation' : 'reject_vacation',
+        {
           worker: workerName,
+          date: `${startShort} – ${endShort}`,
           start: startShort,
           end: endShort
-        }));
-        showToast(t('vacationApprovedToast', {
-          worker: workerName,
-          start: startShort,
-          end: endShort
-        }));
-      } else {
-        req.status = 'rejected';
-        addLog(t('vacationRejectedLog', {
-          actor,
-          worker: workerName,
-          start: startShort,
-          end: endShort
-        }));
-        showToast(t('vacationRejectedToast'));
-      }
+        },
+        () => {
+          const actor = t('menuLeitung');
 
-      (state.leitungNachrichten || []).forEach(m => {
-        if (m.requestId === requestId) m.read = true;
-      });
+          if (approve) {
+            req.status = 'approved';
+            if (!Array.isArray(state.urlaube)) state.urlaube = [];
+            state.urlaube.unshift({
+              id: 'url_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              mitarbeiter_id: req.mitarbeiter_id,
+              von: req.von,
+              bis: req.bis,
+              notiz: req.notiz || '',
+              erstelltAm: nowTimestampDE()
+            });
+            addLog(t('vacationApprovedLog', {
+              actor,
+              worker: workerName,
+              start: startShort,
+              end: endShort
+            }));
+            showToast(t('vacationApprovedToast', {
+              worker: workerName,
+              start: startShort,
+              end: endShort
+            }));
+          } else {
+            req.status = 'rejected';
+            addLog(t('vacationRejectedLog', {
+              actor,
+              worker: workerName,
+              start: startShort,
+              end: endShort
+            }));
+            showToast(t('vacationRejectedToast'));
+          }
 
-      saveState();
-      render();
+          (state.leitungNachrichten || []).forEach(m => {
+            if (m.requestId === requestId) m.read = true;
+          });
+
+          saveState();
+          render();
+        }
+      );
     }
 
     function shiftCalMonth(delta) {
@@ -1791,11 +1811,11 @@
       const noBtn = document.getElementById('confirmActionNoBtn');
 
       const vars = {
-        worker: getWorkerName(shift.mitarbeiter_id),
-        date: formatShortDate(shift.datum),
-        start: shift.start,
-        end: shift.ende,
-        pool: localizePool(shift.standort)
+        worker: shift.worker ? shift.worker : getWorkerName(shift.mitarbeiter_id),
+        date: shift.date || formatShortDate(shift.datum),
+        start: shift.start || '',
+        end: shift.ende || shift.end || '',
+        pool: shift.standort ? localizePool(shift.standort) : (shift.pool || '')
       };
 
       titleEl.textContent = t('confirmActionTitle');
@@ -1806,6 +1826,14 @@
         iconEl.textContent = '🙌';
         descEl.textContent = t('confirmTakeOverText', vars);
         yesBtn.className = 'py-3 rounded-2xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 shadow-sm transition-colors cursor-pointer';
+      } else if (type === 'approve_vacation') {
+        iconEl.textContent = '🌴';
+        descEl.textContent = t('confirmApproveVacationText', vars);
+        yesBtn.className = 'py-3 rounded-2xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 shadow-sm transition-colors cursor-pointer';
+      } else if (type === 'reject_vacation') {
+        iconEl.textContent = '🌴';
+        descEl.textContent = t('confirmRejectVacationText', vars);
+        yesBtn.className = 'py-3 rounded-2xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700 shadow-sm transition-colors cursor-pointer';
       } else {
         iconEl.textContent = '🤒';
         descEl.textContent = t('confirmSickText', vars);
