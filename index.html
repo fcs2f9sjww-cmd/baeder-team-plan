@@ -425,7 +425,7 @@
       </div>
     </div>
 
-    <!-- Modal: Bestätigung mit Ja / Nein (Krank melden & Passt nicht) -->
+    <!-- Modal: Bestätigung mit Ja / Nein (Krank melden) -->
     <div id="confirmActionModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div class="bg-white w-full max-w-[380px] rounded-3xl shadow-2xl p-5 text-center animate-slide-up">
         <div id="confirmActionIcon" class="text-3xl mb-2">⚠️</div>
@@ -602,10 +602,7 @@
         claimedBadge: '✓ Übernommen',
         myShiftsTitle: 'Meine Einsätze',
         noMyShifts: 'Keine zugewiesenen Einsätze in diesem Filter.',
-        btnYesCan: '✓ Ja, ich kann',
-        btnDecline: 'Passt nicht',
         btnSick: 'Krank melden',
-        declinedNote: 'Du hast diesen Einsatz abgelehnt. Die Leitung kann ihn neu zuweisen.',
         btnNewShift: 'Neuen Einsatz anlegen',
         allShiftsTitle: 'Alle Einsätze',
         noShiftsFilter: 'Keine Einsätze für diesen Filter gefunden.',
@@ -672,8 +669,8 @@
         leadNoShiftsDay: 'An diesem Tag sind keine Einsätze erfasst.',
         leadMonthAllTitle: 'Monatskalender aller Schichten',
         confirmActionTitle: 'Aktion wirklich ausführen?',
-        confirmDeclineText: 'Möchtest du den Einsatz am {date} ({start}–{end}) im {pool} wirklich als „Passt nicht“ markieren?',
         confirmSickText: 'Möchtest du dich für den Einsatz am {date} ({start}–{end}) im {pool} wirklich krank melden?',
+        confirmTakeOverText: 'Möchtest du für {worker} am {date} von {start} bis {end} im {pool} einspringen?',
         btnYes: 'Ja',
         btnNo: 'Nein',
         btnCancel: 'Abbrechen',
@@ -695,8 +692,6 @@
         resetTitle: 'Demo zurücksetzen?',
         resetDesc: 'Alle Änderungen und Protokolleinträge werden auf die ursprünglichen Beispieldaten zurückgesetzt.',
         btnConfirmReset: 'Zurücksetzen',
-        toastConfirmed: '✅ Einsatz bestätigt!',
-        toastDeclined: 'Einsatz als „Passt nicht“ markiert.',
         toastSick: '🚨 Krankmeldung gespeichert – Einsatz ist offen zum Einspringen.',
         toastTakeOver: '🙌 {worker} ist eingesprungen und am Standort {pool} eingeordnet!',
         toastCreated: '📋 Neuer Einsatz angelegt (Ausstehend).',
@@ -744,10 +739,7 @@
         claimedBadge: '✓ Covered',
         myShiftsTitle: 'My Shifts',
         noMyShifts: 'No assigned shifts in this filter.',
-        btnYesCan: '✓ Yes, I can',
-        btnDecline: "Can't make it",
         btnSick: 'Call in sick',
-        declinedNote: 'You declined this shift. Management can reassign it.',
         btnNewShift: 'Create New Shift',
         allShiftsTitle: 'All Shifts',
         noShiftsFilter: 'No shifts match this filter.',
@@ -814,8 +806,8 @@
         leadNoShiftsDay: 'No shifts scheduled for this day.',
         leadMonthAllTitle: 'Monthly Calendar of All Shifts',
         confirmActionTitle: 'Confirm this action?',
-        confirmDeclineText: 'Do you really want to mark the shift on {date} ({start}–{end}) at {pool} as declined?',
         confirmSickText: 'Do you really want to call in sick for the shift on {date} ({start}–{end}) at {pool}?',
+        confirmTakeOverText: 'Do you want to cover for {worker} on {date} from {start} to {end} at {pool}?',
         btnYes: 'Yes',
         btnNo: 'No',
         btnCancel: 'Cancel',
@@ -837,8 +829,6 @@
         resetTitle: 'Reset Demo?',
         resetDesc: 'All changes and log entries will be reset to the initial sample data.',
         btnConfirmReset: 'Reset',
-        toastConfirmed: '✅ Shift confirmed!',
-        toastDeclined: "Shift marked as can't make it.",
         toastSick: '🚨 Sick leave logged – shift is open for cover.',
         toastTakeOver: '🙌 {worker} is covering and moved to {pool}!',
         toastCreated: '📋 New shift created (Pending).',
@@ -886,10 +876,7 @@
         claimedBadge: '✓ Преземено',
         myShiftsTitle: 'Мои смени',
         noMyShifts: 'Нема доделени смени за овој филтер.',
-        btnYesCan: '✓ Да, можам',
-        btnDecline: 'Не ми одговара',
         btnSick: 'Пријави болест',
-        declinedNote: 'Ја одбивте оваа смена. Раководството може повторно да ја додели.',
         btnNewShift: 'Додади нова смена',
         allShiftsTitle: 'Сите смени',
         noShiftsFilter: 'Нема пронајдено смени за овој филтер.',
@@ -956,8 +943,8 @@
         leadNoShiftsDay: 'Нема закажани смени за овој ден.',
         leadMonthAllTitle: 'Месечен календар на сите смени',
         confirmActionTitle: 'Дали навистина да се изврши акцијата?',
-        confirmDeclineText: 'Дали навистина сакате да ја означите смената на {date} ({start}–{end}) во {pool} како „Не ми одговара“?',
         confirmSickText: 'Дали навистина сакате да пријавите болест за смената на {date} ({start}–{end}) во {pool}?',
+        confirmTakeOverText: 'Дали сакате да замените за {worker} на {date} од {start} до {end} во {pool}?',
         btnYes: 'Да',
         btnNo: 'Не',
         btnCancel: 'Откажи',
@@ -979,8 +966,6 @@
         resetTitle: 'Ресетирај демо?',
         resetDesc: 'Сите промени и записи во дневникот ќе се вратат на почетните податоци.',
         btnConfirmReset: 'Ресетирај',
-        toastConfirmed: '✅ Смената е потврдена!',
-        toastDeclined: 'Смената е означена како одбиена.',
         toastSick: '🚨 Пријавено боледување – смената е отворена за замена.',
         toastTakeOver: '🙌 {worker} ја презеде смената во {pool}!',
         toastCreated: '📋 Додадена е нова смена (На чекање).',
@@ -1028,10 +1013,7 @@
         claimedBadge: '✓ Принято',
         myShiftsTitle: 'Мои смены',
         noMyShifts: 'Нет назначенных смен для выбранного фильтра.',
-        btnYesCan: '✓ Да, смогу',
-        btnDecline: 'Не подходит',
         btnSick: 'Сообщить о болезни',
-        declinedNote: 'Вы отклонили эту смену. Руководство может назначить другого сотрудника.',
         btnNewShift: 'Создать смену',
         allShiftsTitle: 'Все смены',
         noShiftsFilter: 'Смены по этому фильтру не найдены.',
@@ -1098,8 +1080,8 @@
         leadNoShiftsDay: 'На этот день смен нет.',
         leadMonthAllTitle: 'Месячный календарь всех смен',
         confirmActionTitle: 'Выполнить действие?',
-        confirmDeclineText: 'Вы действительно хотите отметить смену {date} ({start}–{end}) в {pool} как «Не подходит»?',
         confirmSickText: 'Вы действительно хотите сообщить о болезни на смену {date} ({start}–{end}) в {pool}?',
+        confirmTakeOverText: 'Вы хотите выйти на замену за {worker} {date} с {start} до {end} в {pool}?',
         btnYes: 'Да',
         btnNo: 'Нет',
         btnCancel: 'Отмена',
@@ -1121,8 +1103,6 @@
         resetTitle: 'Сбросить демо?',
         resetDesc: 'Все изменения и записи журнала будут сброшены к исходным данным.',
         btnConfirmReset: 'Сбросить',
-        toastConfirmed: '✅ Смена подтверждена!',
-        toastDeclined: 'Смена отмечена как неподходящая.',
         toastSick: '🚨 Больничный сохранён – смена открыта для замены.',
         toastTakeOver: '🙌 {worker} вышел на замену в {pool}!',
         toastCreated: '📋 Новая смена создана (Ожидает).',
@@ -1558,30 +1538,6 @@
       render();
     }
 
-    function confirmShift(id) {
-      const e = state.einsaetze.find(x => x.id === id);
-      if (!e) return;
-      e.status = 'bestaetigt';
-      const workerName = getWorkerName(state.currentWorkerId);
-      addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('statusConfirmed')}`);
-      saveState();
-      render();
-      showToast(t('toastConfirmed'));
-    }
-
-    function declineShift(id) {
-      const e = state.einsaetze.find(x => x.id === id);
-      if (!e) return;
-      openConfirmActionModal('decline', e, () => {
-        e.status = 'abgelehnt';
-        const workerName = getWorkerName(state.currentWorkerId);
-        addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('statusDeclined')}`);
-        saveState();
-        render();
-        showToast(t('toastDeclined'));
-      });
-    }
-
     function reportSick(id) {
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
@@ -1604,6 +1560,7 @@
       const noBtn = document.getElementById('confirmActionNoBtn');
 
       const vars = {
+        worker: getWorkerName(shift.mitarbeiter_id),
         date: formatShortDate(shift.datum),
         start: shift.start,
         end: shift.ende,
@@ -1614,14 +1571,14 @@
       noBtn.textContent = t('btnNo');
       yesBtn.textContent = t('btnYes');
 
-      if (type === 'sick') {
+      if (type === 'takeover') {
+        iconEl.textContent = '🙌';
+        descEl.textContent = t('confirmTakeOverText', vars);
+        yesBtn.className = 'py-3 rounded-2xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 shadow-sm transition-colors cursor-pointer';
+      } else {
         iconEl.textContent = '🤒';
         descEl.textContent = t('confirmSickText', vars);
         yesBtn.className = 'py-3 rounded-2xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700 shadow-sm transition-colors cursor-pointer';
-      } else {
-        iconEl.textContent = '🤔';
-        descEl.textContent = t('confirmDeclineText', vars);
-        yesBtn.className = 'py-3 rounded-2xl bg-slate-800 text-white font-bold text-sm hover:bg-slate-900 shadow-sm transition-colors cursor-pointer';
       }
 
       document.getElementById('confirmActionModal').classList.remove('hidden');
@@ -1656,44 +1613,46 @@
         return;
       }
 
-      claimingShiftId = id;
-      const cardEl = btnEl ? btnEl.closest('[data-shift-id]') : document.querySelector(`[data-shift-id="${id}"]`);
-      if (cardEl) cardEl.classList.add('is-claiming');
-      if (btnEl) {
-        btnEl.disabled = true;
-        btnEl.textContent = t('btnClaiming');
-      }
-
-      setTimeout(() => {
-        const workerName = getWorkerName(state.currentWorkerId);
-        e.mitarbeiter_id = state.currentWorkerId;
-        e.status = 'bestaetigt';
-        recentlyClaimedId = id;
-        claimingShiftId = null;
-
-        addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('btnTakeOver')} (${t('statusConfirmed')})`);
-        saveState();
-        render();
-
-        const landedCard = document.querySelector(`[data-shift-id="${id}"]`);
-        if (landedCard) {
-          landedCard.classList.add('is-arriving');
-          landedCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          setTimeout(() => landedCard.classList.remove('is-arriving'), 500);
+      openConfirmActionModal('takeover', e, () => {
+        claimingShiftId = id;
+        const cardEl = btnEl ? btnEl.closest('[data-shift-id]') : document.querySelector(`[data-shift-id="${id}"]`);
+        if (cardEl) cardEl.classList.add('is-claiming');
+        if (btnEl) {
+          btnEl.disabled = true;
+          btnEl.textContent = t('btnClaiming');
         }
 
         setTimeout(() => {
-          if (recentlyClaimedId === id) {
-            recentlyClaimedId = null;
-            render();
-          }
-        }, 2200);
+          const workerName = getWorkerName(state.currentWorkerId);
+          e.mitarbeiter_id = state.currentWorkerId;
+          e.status = 'bestaetigt';
+          recentlyClaimedId = id;
+          claimingShiftId = null;
 
-        showToast(t('toastTakeOver', {
-          worker: workerName,
-          pool: localizePool(e.standort)
-        }));
-      }, 320);
+          addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('btnTakeOver')} (${t('statusConfirmed')})`);
+          saveState();
+          render();
+
+          const landedCard = document.querySelector(`[data-shift-id="${id}"]`);
+          if (landedCard) {
+            landedCard.classList.add('is-arriving');
+            landedCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            setTimeout(() => landedCard.classList.remove('is-arriving'), 500);
+          }
+
+          setTimeout(() => {
+            if (recentlyClaimedId === id) {
+              recentlyClaimedId = null;
+              render();
+            }
+          }, 2200);
+
+          showToast(t('toastTakeOver', {
+            worker: workerName,
+            pool: localizePool(e.standort)
+          }));
+        }, 320);
+      });
     }
 
     function syncSwapModalViewport() {
@@ -2514,31 +2473,12 @@
               </button>
             </div>
           `;
-        } else if (e.status === 'ausstehend') {
-          actionsHtml = `
-            <div class="grid grid-cols-2 gap-2.5 mt-3.5">
-              <button type="button" onclick="confirmShift('${e.id}')"
-                class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition-colors cursor-pointer">
-                ${t('btnYesCan')}
-              </button>
-              <button type="button" onclick="declineShift('${e.id}')"
-                class="py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm transition-colors cursor-pointer">
-                ${t('btnDecline')}
-              </button>
-            </div>
-          `;
-        } else if (e.status === 'bestaetigt') {
+        } else {
           actionsHtml = `
             <button type="button" onclick="reportSick('${e.id}')"
               class="w-full mt-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-sm transition-colors cursor-pointer">
               ${t('btnSick')}
             </button>
-          `;
-        } else if (e.status === 'abgelehnt') {
-          actionsHtml = `
-            <p class="text-xs text-slate-500 mt-3 bg-slate-50 rounded-xl p-2.5 border border-slate-100">
-              ${t('declinedNote')}
-            </p>
           `;
         }
       }
