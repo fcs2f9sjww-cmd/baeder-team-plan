@@ -694,7 +694,7 @@
         btnConfirmReset: 'Zurücksetzen',
         toastSick: '🚨 Krankmeldung gespeichert – Einsatz ist offen zum Einspringen.',
         toastTakeOver: '🙌 {worker} ist eingesprungen und am Standort {pool} eingeordnet!',
-        toastCreated: '📋 Neuer Einsatz angelegt (Ausstehend).',
+        toastCreated: '📋 Neuer Einsatz angelegt.',
         toastReassigned: 'Neu zugewiesen an {worker}.',
         toastReset: 'Demo wurde zurückgesetzt.',
         todayPrefix: 'Heute · ',
@@ -831,7 +831,7 @@
         btnConfirmReset: 'Reset',
         toastSick: '🚨 Sick leave logged – shift is open for cover.',
         toastTakeOver: '🙌 {worker} is covering and moved to {pool}!',
-        toastCreated: '📋 New shift created (Pending).',
+        toastCreated: '📋 New shift created.',
         toastReassigned: 'Reassigned to {worker}.',
         toastReset: 'Demo reset.',
         todayPrefix: 'Today · ',
@@ -968,7 +968,7 @@
         btnConfirmReset: 'Ресетирај',
         toastSick: '🚨 Пријавено боледување – смената е отворена за замена.',
         toastTakeOver: '🙌 {worker} ја презеде смената во {pool}!',
-        toastCreated: '📋 Додадена е нова смена (На чекање).',
+        toastCreated: '📋 Додадена е нова смена.',
         toastReassigned: 'Прераспределено на {worker}.',
         toastReset: 'Демото е ресетирано.',
         todayPrefix: 'Денес · ',
@@ -1105,7 +1105,7 @@
         btnConfirmReset: 'Сбросить',
         toastSick: '🚨 Больничный сохранён – смена открыта для замены.',
         toastTakeOver: '🙌 {worker} вышел на замену в {pool}!',
-        toastCreated: '📋 Новая смена создана (Ожидает).',
+        toastCreated: '📋 Новая смена создана.',
         toastReassigned: 'Переназначено на {worker}.',
         toastReset: 'Демо сброшено.',
         todayPrefix: 'Сегодня · ',
@@ -1377,12 +1377,6 @@
 
     function getStatusBadge(status) {
       switch (status) {
-        case 'bestaetigt':
-          return { label: t('statusConfirmed'), cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
-        case 'ausstehend':
-          return { label: t('statusPending'), cls: 'bg-amber-100 text-amber-800 border-amber-200' };
-        case 'abgelehnt':
-          return { label: t('statusDeclined'), cls: 'bg-slate-200 text-slate-700 border-slate-300' };
         case 'krank_gesucht':
           return { label: t('statusSick'), cls: 'bg-orange-600 text-white border-orange-700' };
         default:
@@ -1405,7 +1399,7 @@
       const dayShiftsOverview = sortEinsaetze(
         state.einsaetze.filter(e => e.datum === overviewDay && (state.filter === 'Alle' || e.standort === state.filter))
       );
-      const openNeedCount = dayShiftsOverview.filter(e => e.status === 'krank_gesucht' || e.status === 'abgelehnt').length;
+      const openNeedCount = dayShiftsOverview.filter(e => e.status === 'krank_gesucht').length;
 
       return `
         <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3.5">
@@ -1434,13 +1428,16 @@
             : `<div class="space-y-2">
                 ${dayShiftsOverview.map(s => {
                   const badge = getStatusBadge(s.status);
+                  const showStatusBadge = s.status === 'krank_gesucht';
                   return `
                     <div class="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs">
                       <div>
                         <strong class="text-slate-900">${getWorkerName(s.mitarbeiter_id)}</strong>
                         <span class="text-slate-600"> · ${localizePool(s.standort)} · ${s.start}–${s.ende}</span>
                       </div>
-                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">${badge.label}</span>
+                      ${showStatusBadge
+                        ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">${badge.label}</span>`
+                        : ''}
                     </div>
                   `;
                 }).join('')}
@@ -1629,7 +1626,7 @@
           recentlyClaimedId = id;
           claimingShiftId = null;
 
-          addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('btnTakeOver')} (${t('statusConfirmed')})`);
+          addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('btnTakeOver')}`);
           saveState();
           render();
 
@@ -2454,6 +2451,8 @@
             ? 'border-orange-400 bg-gradient-to-br from-orange-50 to-rose-50'
             : 'border-slate-200 bg-white');
 
+      const showStatusBadge = isJustClaimed || e.status === 'krank_gesucht';
+
       let actionsHtml = '';
       if (mode === 'open') {
         actionsHtml = `
@@ -2489,9 +2488,11 @@
             <span class="text-xs font-bold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-100 px-2.5 py-1 rounded-full">
               ${localizePool(e.standort)}
             </span>
-            <span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge.cls}">
-              ${isJustClaimed ? t('claimedBadge') : badge.label}
-            </span>
+            ${showStatusBadge
+              ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge.cls}">
+                  ${isJustClaimed ? t('claimedBadge') : badge.label}
+                </span>`
+              : ''}
           </div>
           <div class="text-lg font-extrabold text-slate-900">${formatDateLocalized(e.datum)}</div>
           <div class="text-base font-bold text-slate-700 mt-0.5">⏰ ${e.start} – ${e.ende}</div>
@@ -2671,15 +2672,18 @@
             : `<div class="space-y-3">
                 ${filtered.map(e => {
                   const badge = getStatusBadge(e.status);
+                  const showStatusBadge = e.status === 'krank_gesucht';
                   return `
                     <article data-shift-id="${e.id}" class="shift-card bg-white border ${e.status === 'krank_gesucht' ? 'border-orange-300 ring-1 ring-orange-200' : 'border-slate-200'} rounded-2xl p-4 shadow-sm">
                       <div class="flex items-center justify-between gap-2 mb-2">
                         <span class="text-xs font-bold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-100 px-2.5 py-1 rounded-full">
                           ${localizePool(e.standort)}
                         </span>
-                        <span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge.cls}">
-                          ${badge.label}
-                        </span>
+                        ${showStatusBadge
+                          ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge.cls}">
+                              ${badge.label}
+                            </span>`
+                          : ''}
                       </div>
 
                       <div class="flex items-baseline justify-between gap-2">
@@ -2770,7 +2774,7 @@
         const isoDate = `${state.calMonthKey}-${dayStr}`;
         const dayShifts = monthShifts.filter(s => s.datum === isoDate);
         const isSelected = state.selectedDay === isoDate;
-        const hasOpenNeed = dayShifts.some(s => s.status === 'krank_gesucht' || s.status === 'abgelehnt');
+        const hasOpenNeed = dayShifts.some(s => s.status === 'krank_gesucht');
 
         const chipHtml = dayShifts.map(s => {
           const firstName = getWorkerName(s.mitarbeiter_id).split(' ')[0];
@@ -2836,6 +2840,7 @@
             : `<div class="space-y-2">
                 ${selectedDayShifts.map(s => {
                   const badge = getStatusBadge(s.status);
+                  const showStatusBadge = s.status === 'krank_gesucht';
                   return `
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs">
                       <div>
@@ -2843,7 +2848,9 @@
                         <span class="text-slate-600"> · ${localizePool(s.standort)} · ${s.start}–${s.ende}</span>
                         ${s.notiz ? `<div class="text-[11px] text-slate-500 mt-0.5">${s.notiz}</div>` : ''}
                       </div>
-                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">${badge.label}</span>
+                      ${showStatusBadge
+                        ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">${badge.label}</span>`
+                        : ''}
                     </div>
                   `;
                 }).join('')}
@@ -2862,8 +2869,7 @@
 
       const monthShifts = state.einsaetze.filter(e =>
         e.mitarbeiter_id === workerId &&
-        e.datum.startsWith(`${state.calMonthKey}-`) &&
-        e.status !== 'abgelehnt'
+        e.datum.startsWith(`${state.calMonthKey}-`)
       );
 
       const dailyHoursMap = {};
@@ -3004,13 +3010,16 @@
             : `<div class="space-y-2">
                 ${selectedDayShifts.map(s => {
                   const badge = getStatusBadge(s.status);
+                  const showStatusBadge = s.status === 'krank_gesucht';
                   return `
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
                       <div>
                         <div class="text-xs font-extrabold text-slate-900">${localizePool(s.standort)} · ${s.start}–${s.ende}</div>
                         ${s.notiz ? `<div class="text-[11px] text-slate-500 mt-0.5">${s.notiz}</div>` : ''}
                       </div>
-                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">${badge.label}</span>
+                      ${showStatusBadge
+                        ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">${badge.label}</span>`
+                        : ''}
                     </div>
                   `;
                 }).join('')}
@@ -3150,6 +3159,7 @@
                 const badge = getStatusBadge(e.status);
                 const workerName = getWorkerName(e.mitarbeiter_id);
                 const isMe = e.mitarbeiter_id === state.currentWorkerId;
+                const showStatusBadge = e.status === 'krank_gesucht';
                 return `
                   <article class="bg-white border ${isMe ? 'border-sky-300' : 'border-slate-200'} rounded-2xl p-3.5 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
@@ -3159,9 +3169,11 @@
                           ${localizePool(e.standort)}
                         </span>
                       </div>
-                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">
-                        ${badge.label}
-                      </span>
+                      ${showStatusBadge
+                        ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">
+                            ${badge.label}
+                          </span>`
+                        : ''}
                     </div>
 
                     <div class="flex items-center justify-between gap-2 mt-2 text-xs text-slate-600 font-semibold">
