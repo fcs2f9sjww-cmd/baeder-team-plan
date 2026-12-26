@@ -643,6 +643,8 @@
         workerLabel: 'Putzkraft',
         btnReassign: 'Neu zuweisen',
         btnReleaseAll: 'Für alle freigeben',
+        confirmReleaseAllText: 'Möchtest du den Einsatz am {date} ({start}–{end}) im {pool} wirklich für das gesamte Team zum Einspringen freigeben?',
+        toastReleaseAll: '📢 Einsatz ist nun für alle Putzkräfte zum Einspringen freigegeben.',
         subTabMyHours: 'Meine Stunden',
         subTabTeamPlan: 'Teamplan',
         kpiDone: 'Geleistet',
@@ -803,6 +805,8 @@
         workerLabel: 'Cleaner',
         btnReassign: 'Reassign',
         btnReleaseAll: 'Open for cover',
+        confirmReleaseAllText: 'Do you really want to open the shift on {date} ({start}–{end}) at {pool} for the entire team to cover?',
+        toastReleaseAll: '📢 Shift is now open for the whole team to cover.',
         subTabMyHours: 'My Hours',
         subTabTeamPlan: 'Team Roster',
         kpiDone: 'Completed',
@@ -963,6 +967,8 @@
         workerLabel: 'Хигиеничар',
         btnReassign: 'Прераспредели',
         btnReleaseAll: 'Отвори за замена',
+        confirmReleaseAllText: 'Дали навистина сакате смената на {date} ({start}–{end}) во {pool} да се отвори за замена за целиот тим?',
+        toastReleaseAll: '📢 Смената сега е отворена за замена за целиот тим.',
         subTabMyHours: 'Мои часови',
         subTabTeamPlan: 'Тимски план',
         kpiDone: 'Одработени',
@@ -1123,6 +1129,8 @@
         workerLabel: 'Сотрудник',
         btnReassign: 'Переназначить',
         btnReleaseAll: 'Открыть для замены',
+        confirmReleaseAllText: 'Вы действительно хотите открыть смену {date} ({start}–{end}) в {pool} для замены всей командой?',
+        toastReleaseAll: '📢 Смена теперь открыта для замены всей командой.',
         subTabMyHours: 'Мои часы',
         subTabTeamPlan: 'График команды',
         kpiDone: 'Отработано',
@@ -1802,6 +1810,19 @@
       });
     }
 
+    function releaseShiftForAll(id) {
+      const e = state.einsaetze.find(x => x.id === id);
+      if (!e) return;
+      openConfirmActionModal('release_all', e, () => {
+        e.status = 'krank_gesucht';
+        const actor = t('menuLeitung');
+        addLog(`${actor}: ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}) → ${t('btnReleaseAll')}`);
+        saveState();
+        render();
+        showToast(t('toastReleaseAll'));
+      });
+    }
+
     function openConfirmActionModal(type, shift, onYes) {
       pendingConfirmAction = onYes;
       const iconEl = document.getElementById('confirmActionIcon');
@@ -1834,6 +1855,10 @@
         iconEl.textContent = '🌴';
         descEl.textContent = t('confirmRejectVacationText', vars);
         yesBtn.className = 'py-3 rounded-2xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700 shadow-sm transition-colors cursor-pointer';
+      } else if (type === 'release_all') {
+        iconEl.textContent = '📢';
+        descEl.textContent = t('confirmReleaseAllText', vars);
+        yesBtn.className = 'py-3 rounded-2xl bg-amber-600 text-white font-bold text-sm hover:bg-amber-700 shadow-sm transition-colors cursor-pointer';
       } else {
         iconEl.textContent = '🤒';
         descEl.textContent = t('confirmSickText', vars);
@@ -2974,7 +2999,7 @@
                           ${t('btnReassign')}
                         </button>
                         ${e.status !== 'krank_gesucht' ? `
-                          <button type="button" onclick="reportSick('${e.id}')"
+                          <button type="button" onclick="releaseShiftForAll('${e.id}')"
                             class="flex-1 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 font-bold text-xs transition-colors cursor-pointer">
                             ${t('btnReleaseAll')}
                           </button>
@@ -3057,8 +3082,8 @@
                         ${t('btnReassign')}
                       </button>
                       ${s.status !== 'krank_gesucht' ? `
-                        <button type="button" onclick="reportSick('${s.id}')"
-                          class="flex-1 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 font-bold text-xs cursor-pointer">
+                        <button type="button" onclick="releaseShiftForAll('${s.id}')"
+                          class="flex-1 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-800 font-bold text-xs transition-colors cursor-pointer">
                           ${t('btnReleaseAll')}
                         </button>
                       ` : ''}
