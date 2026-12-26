@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bäder-Team Plan – Hallenbad & Freibad</title>
+  <title>Bäder-Team Plan – Hallenbad &amp; Freibad</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -94,10 +95,10 @@
 </head>
 <body class="min-h-screen flex justify-center items-start sm:py-6 sm:px-4 text-slate-800">
 
-  <div class="w-full max-w-[480px] min-h-screen sm:min-h-[840px] bg-slate-50 sm:rounded-3xl sm:shadow-2xl sm:border sm:border-slate-200/80 flex flex-col overflow-hidden relative">
+  <div class="w-full max-w-[480px] min-h-screen sm:min-h-[840px] bg-slate-50 sm:rounded-3xl sm:shadow-2xl sm:border sm:border-slate-200/80 flex flex-col relative">
 
     <!-- Vorgeschalteter Anmeldebildschirm -->
-    <div id="loginScreen" class="hidden flex-1 flex flex-col justify-between bg-gradient-to-b from-sky-600 via-cyan-700 to-slate-100 from-[0%] via-[34%] to-[34%]">
+    <div id="loginScreen" class="flex-1 flex flex-col justify-between bg-gradient-to-b from-sky-600 via-cyan-700 to-slate-100 from-[0%] via-[34%] to-[34%] rounded-3xl">
       <div class="px-5 pt-7 pb-6 text-white">
         <div class="flex items-center justify-between gap-2">
           <div>
@@ -125,18 +126,35 @@
           </div>
 
           <form id="loginForm" onsubmit="handleLoginSubmit(event)" class="space-y-3.5">
-            <div>
-              <label id="txtLoginAccountLabel" for="loginAccountSelect" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Konto</label>
-              <select id="loginAccountSelect"
-                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
-              </select>
+            <div id="supabaseLoginFields" class="hidden space-y-3.5">
+              <div>
+                <label for="loginEmailInput" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">E-Mail</label>
+                <input type="email" id="loginEmailInput" autocomplete="username" placeholder="z. B. anna.test@baeder-plan.local"
+                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              </div>
+              <div>
+                <label for="loginPasswordInput" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Passwort</label>
+                <input type="password" id="loginPasswordInput" autocomplete="current-password" placeholder="Passwort eingeben"
+                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              </div>
             </div>
 
-            <div>
-              <label id="txtLoginPinLabel" for="loginPinInput" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">PIN / Zugangscode (Demo)</label>
-              <input type="password" id="loginPinInput" autocomplete="current-password"
-                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <div id="demoLoginFields" class="space-y-3.5">
+              <div>
+                <label id="txtLoginAccountLabel" for="loginAccountSelect" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Konto</label>
+                <select id="loginAccountSelect"
+                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                </select>
+              </div>
+
+              <div>
+                <label id="txtLoginPinLabel" for="loginPinInput" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">PIN / Zugangscode (Demo)</label>
+                <input type="password" id="loginPinInput" autocomplete="current-password"
+                  class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              </div>
             </div>
+
+            <div id="loginErrorBox" class="hidden bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-2.5 text-xs font-bold"></div>
 
             <button type="submit" id="txtLoginSubmitBtn"
               class="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md transition-all cursor-pointer">
@@ -152,7 +170,7 @@
     </div>
 
     <!-- App-Hauptbereich (nach Anmeldung sichtbar) -->
-    <div id="appShell" class="flex-1 flex flex-col">
+    <div id="appShell" class="hidden flex-1 flex flex-col">
 
       <div id="drawerBackdrop" onclick="closeDrawer()"
         class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
@@ -337,11 +355,7 @@
 
           <div>
             <label id="txtLabelMitarbeiter" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Putzkraft</label>
-            <select id="newMitarbeiter" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500">
-              <option value="anna">Anna</option>
-              <option value="lisa">Lisa</option>
-              <option value="sabine">Sabine</option>
-            </select>
+            <select id="newMitarbeiter" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"></select>
           </div>
 
           <div>
@@ -591,6 +605,22 @@
   </div>
 
   <script>
+    const SUPABASE_URL = 'https://svejzwsipqabuyclhjaf.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_rfDjVCFVb3TrSFq0nXV_5w_etiAABEU';
+
+    const isSupabaseConfigured =
+      SUPABASE_URL.startsWith('http') &&
+      SUPABASE_ANON_KEY &&
+      !SUPABASE_ANON_KEY.includes('DEIN_SUPABASE_ANON_KEY');
+
+    const sb = (isSupabaseConfigured && window.supabase)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    let supabaseProfiles = [];
+    let supabaseUser = null;
+    let supabaseRealtimeChannel = null;
+
     const STORAGE_KEY = 'baeder_team_plan_state_v2';
     const REFERENCE_DATE = '2026-12-26';
 
@@ -1395,13 +1425,175 @@
     }
 
     function isAdminUser() {
+      if (sb && supabaseProfiles.length > 0) {
+        const p = supabaseProfiles.find(x => x.id === state.currentWorkerId);
+        return Boolean(p && p.role === 'admin');
+      }
       const m = MITARBEITER.find(x => x.id === state.currentWorkerId);
       return Boolean(m && m.role === 'admin');
     }
 
     function getWorkerName(workerId) {
+      if (!workerId) return '–';
+      if (sb && supabaseProfiles.length > 0) {
+        const p = supabaseProfiles.find(x => x.id === workerId);
+        if (p) return p.full_name;
+      }
       const m = MITARBEITER.find(x => x.id === workerId);
       return m ? m.name : workerId;
+    }
+
+    function getActiveCleaners() {
+      if (sb && supabaseProfiles.length > 0) {
+        return supabaseProfiles
+          .filter(p => p.role === 'worker')
+          .map(p => ({ id: p.id, name: p.full_name, role: p.role }));
+      }
+      return MITARBEITER.filter(m => m.role === 'worker');
+    }
+
+    function populateNewShiftWorkerSelect(selectedId = null) {
+      const sel = document.getElementById('newMitarbeiter');
+      if (!sel) return;
+      const cleaners = getActiveCleaners();
+      sel.innerHTML = cleaners.map(c =>
+        `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${c.name}</option>`
+      ).join('');
+    }
+
+    async function loadSupabaseData() {
+      if (!sb || !supabaseUser) return;
+      try {
+        const [
+          { data: profiles },
+          { data: shifts },
+          { data: vacations },
+          { data: vacReqs },
+          { data: swaps },
+          { data: messages },
+          { data: logs }
+        ] = await Promise.all([
+          sb.from('profiles').select('*').order('full_name'),
+          sb.from('shifts').select('*').order('shift_date').order('start_time'),
+          sb.from('vacations').select('*').order('created_at', { ascending: false }),
+          sb.from('vacation_requests').select('*').order('created_at', { ascending: false }),
+          sb.from('swap_requests').select('*').order('created_at', { ascending: false }),
+          sb.from('lead_messages').select('*').order('created_at', { ascending: false }),
+          sb.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(50)
+        ]);
+
+        if (Array.isArray(profiles)) {
+          supabaseProfiles = profiles;
+          const myProfile = profiles.find(p => p.id === supabaseUser.id);
+          if (myProfile) {
+            state.currentWorkerId = myProfile.id;
+            if (myProfile.preferred_lang && TRANSLATIONS[myProfile.preferred_lang]) {
+              state.lang = myProfile.preferred_lang;
+            }
+          }
+        }
+
+        if (Array.isArray(shifts)) {
+          state.einsaetze = shifts.map(s => ({
+            id: s.id,
+            standort: s.pool,
+            mitarbeiter_id: s.assigned_worker_id,
+            datum: s.shift_date,
+            start: (s.start_time || '').slice(0, 5),
+            ende: (s.end_time || '').slice(0, 5),
+            status: s.status,
+            notiz: s.note || ''
+          }));
+        }
+
+        if (Array.isArray(vacations)) {
+          state.urlaube = vacations.map(v => ({
+            id: v.id,
+            mitarbeiter_id: v.worker_id,
+            von: v.start_date,
+            bis: v.end_date,
+            notiz: v.note || '',
+            erstelltAm: v.created_at ? new Date(v.created_at).toLocaleString('de-DE') : ''
+          }));
+        }
+
+        if (Array.isArray(vacReqs)) {
+          state.urlaubAnfragen = vacReqs.map(r => ({
+            id: r.id,
+            mitarbeiter_id: r.worker_id,
+            von: r.start_date,
+            bis: r.end_date,
+            notiz: r.note || '',
+            status: r.status,
+            erstelltAm: r.created_at ? new Date(r.created_at).toLocaleString('de-DE') : ''
+          }));
+        }
+
+        if (Array.isArray(swaps)) {
+          state.swapRequests = swaps.map(r => ({
+            id: r.id,
+            requesterId: r.requester_id,
+            targetWorkerId: r.target_worker_id,
+            targetShiftId: r.target_shift_id,
+            offeredShiftId: r.offered_shift_id,
+            note: r.note || '',
+            status: r.status,
+            createdAt: r.created_at ? new Date(r.created_at).toLocaleString('de-DE') : ''
+          }));
+        }
+
+        if (Array.isArray(messages)) {
+          state.leitungNachrichten = messages.map(m => ({
+            id: m.id,
+            kind: m.kind,
+            requestId: m.kind === 'vacation_request' ? m.reference_id : null,
+            swapId: m.kind === 'direct_swap' ? m.reference_id : null,
+            sender: getWorkerName(m.sender_id),
+            targetWorker: '',
+            standort: 'Hallenbad',
+            datum: REFERENCE_DATE,
+            start: '',
+            ende: '',
+            summary: m.summary,
+            note: m.note || '',
+            zeit: m.created_at ? new Date(m.created_at).toLocaleString('de-DE') : '',
+            read: Boolean(m.is_read)
+          }));
+        }
+
+        if (Array.isArray(logs)) {
+          state.protokoll = logs.map(l => ({
+            id: l.id,
+            text: l.message,
+            zeit: l.created_at ? new Date(l.created_at).toLocaleString('de-DE') : ''
+          }));
+        }
+
+        render();
+      } catch (err) {
+        console.error('Fehler beim Laden aus Supabase:', err);
+        showToast('Fehler beim Laden der Daten aus Supabase.');
+      }
+    }
+
+    function setupSupabaseRealtime() {
+      if (!sb || supabaseRealtimeChannel) return;
+      supabaseRealtimeChannel = sb
+        .channel('baeder-team-plan-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'shifts' }, () => loadSupabaseData())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'vacation_requests' }, () => loadSupabaseData())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'vacations' }, () => loadSupabaseData())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'swap_requests' }, () => loadSupabaseData())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'lead_messages' }, () => loadSupabaseData())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_logs' }, () => loadSupabaseData())
+        .subscribe();
+    }
+
+    function teardownSupabaseRealtime() {
+      if (sb && supabaseRealtimeChannel) {
+        sb.removeChannel(supabaseRealtimeChannel);
+        supabaseRealtimeChannel = null;
+      }
     }
 
     function localizePool(standort) {
@@ -1491,6 +1683,13 @@
         text,
         zeit: nowTimestampDE()
       });
+      if (sb && supabaseUser) {
+        sb.from('activity_logs')
+          .insert({ actor_id: supabaseUser.id, message: text })
+          .then(({ error }) => {
+            if (error) console.warn('activity_logs insert error:', error.message);
+          });
+      }
     }
 
     function saveState() {
@@ -1614,7 +1813,7 @@
       document.getElementById('vacationModal').classList.add('hidden');
     }
 
-    function handleVacationSubmit(event) {
+    async function handleVacationSubmit(event) {
       event.preventDefault();
       const von = document.getElementById('vacationStart').value;
       const bis = document.getElementById('vacationEnd').value;
@@ -1628,12 +1827,60 @@
       }
 
       errBox.classList.add('hidden');
-      const targetWorkerId = isAdminUser() ? 'anna' : state.currentWorkerId;
+      const cleaners = getActiveCleaners();
+      const targetWorkerId = isAdminUser()
+        ? (cleaners[0] ? cleaners[0].id : state.currentWorkerId)
+        : state.currentWorkerId;
       const workerName = getWorkerName(targetWorkerId);
+      const createdAt = nowTimestampDE();
+      const summaryText = `${t('vacationRequestLabel')}: ${workerName} (${formatShortDate(von)} – ${formatShortDate(bis)})`;
+
+      if (sb && supabaseUser) {
+        const { data: createdReq, error: reqErr } = await sb
+          .from('vacation_requests')
+          .insert({
+            worker_id: targetWorkerId,
+            start_date: von,
+            end_date: bis,
+            note: notiz,
+            status: 'pending'
+          })
+          .select()
+          .single();
+
+        if (reqErr) {
+          errBox.textContent = reqErr.message;
+          errBox.classList.remove('hidden');
+          return;
+        }
+
+        await sb.from('lead_messages').insert({
+          kind: 'vacation_request',
+          sender_id: supabaseUser.id,
+          reference_id: createdReq ? createdReq.id : null,
+          summary: summaryText,
+          note: notiz,
+          is_read: false
+        });
+
+        state.calMonthKey = von.slice(0, 7);
+        state.selectedDay = von;
+        addLog(t('vacationRequestLog', {
+          actor: workerName,
+          start: formatShortDate(von),
+          end: formatShortDate(bis)
+        }));
+        await loadSupabaseData();
+        closeVacationModal();
+        showToast(t('vacationRequestSentToast', {
+          start: formatShortDate(von),
+          end: formatShortDate(bis)
+        }));
+        return;
+      }
 
       if (!Array.isArray(state.urlaubAnfragen)) state.urlaubAnfragen = [];
       const requestId = 'urlreq_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      const createdAt = nowTimestampDE();
 
       state.urlaubAnfragen.unshift({
         id: requestId,
@@ -1654,7 +1901,7 @@
         workerId: targetWorkerId,
         von,
         bis,
-        summary: `${t('vacationRequestLabel')}: ${workerName} (${formatShortDate(von)} – ${formatShortDate(bis)})`,
+        summary: summaryText,
         note: notiz,
         zeit: createdAt,
         read: false
@@ -1694,8 +1941,45 @@
           start: startShort,
           end: endShort
         },
-        () => {
+        async () => {
           const actor = t('menuLeitung');
+
+          if (sb && supabaseUser) {
+            await sb
+              .from('vacation_requests')
+              .update({
+                status: approve ? 'approved' : 'rejected',
+                decided_by: supabaseUser.id,
+                decided_at: new Date().toISOString()
+              })
+              .eq('id', requestId);
+
+            if (approve) {
+              await sb.from('vacations').insert({
+                worker_id: req.mitarbeiter_id,
+                start_date: req.von,
+                end_date: req.bis,
+                note: req.notiz || '',
+                approved_by: supabaseUser.id
+              });
+            }
+
+            await sb
+              .from('lead_messages')
+              .update({ is_read: true })
+              .eq('reference_id', requestId);
+
+            addLog(approve
+              ? t('vacationApprovedLog', { actor, worker: workerName, start: startShort, end: endShort })
+              : t('vacationRejectedLog', { actor, worker: workerName, start: startShort, end: endShort })
+            );
+            await loadSupabaseData();
+            showToast(approve
+              ? t('vacationApprovedToast', { worker: workerName, start: startShort, end: endShort })
+              : t('vacationRejectedToast')
+            );
+            return;
+          }
 
           if (approve) {
             req.status = 'approved';
@@ -1756,15 +2040,46 @@
       render();
     }
 
-    function setLanguage(lang) {
+    async function setLanguage(lang) {
       state.lang = TRANSLATIONS[lang] ? lang : 'de';
       document.documentElement.lang = state.lang;
+      if (sb && supabaseUser) {
+        await sb.from('profiles').update({ preferred_lang: state.lang }).eq('id', supabaseUser.id);
+      }
       saveState();
       render();
     }
 
-    function handleLoginSubmit(event) {
+    async function handleLoginSubmit(event) {
       event.preventDefault();
+      const errBox = document.getElementById('loginErrorBox');
+      if (errBox) errBox.classList.add('hidden');
+
+      if (sb) {
+        const email = (document.getElementById('loginEmailInput')?.value || '').trim();
+        const password = document.getElementById('loginPasswordInput')?.value || '';
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+
+        if (error) {
+          if (errBox) {
+            errBox.textContent = error.message || 'Anmeldung fehlgeschlagen.';
+            errBox.classList.remove('hidden');
+          }
+          return;
+        }
+
+        supabaseUser = data.user;
+        state.isAuthenticated = true;
+        await loadSupabaseData();
+        setupSupabaseRealtime();
+        if (!isAdminUser() && (state.view === 'leitung' || state.view === 'leitung_uebersicht')) {
+          state.view = 'putzkraft';
+        }
+        render();
+        showToast(t('loginToast', { name: getWorkerName(state.currentWorkerId) }));
+        return;
+      }
+
       const accSelect = document.getElementById('loginAccountSelect');
       const selectedId = accSelect ? accSelect.value : 'anna';
       state.currentWorkerId = MITARBEITER.some(m => m.id === selectedId) ? selectedId : 'anna';
@@ -1779,7 +2094,13 @@
       showToast(t('loginToast', { name: getWorkerName(state.currentWorkerId) }));
     }
 
-    function logoutUser() {
+    async function logoutUser() {
+      if (sb) {
+        teardownSupabaseRealtime();
+        await sb.auth.signOut();
+        supabaseUser = null;
+        supabaseProfiles = [];
+      }
       state.isAuthenticated = false;
       state.currentWorkerId = 'anna';
       if (state.view === 'leitung' || state.view === 'leitung_uebersicht') {
@@ -1800,8 +2121,11 @@
     function reportSick(id) {
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
-      openConfirmActionModal('sick', e, () => {
+      openConfirmActionModal('sick', e, async () => {
         e.status = 'krank_gesucht';
+        if (sb && supabaseUser) {
+          await sb.from('shifts').update({ status: 'krank_gesucht' }).eq('id', id);
+        }
         const actor = (state.view === 'leitung' || state.view === 'leitung_uebersicht') ? t('menuLeitung') : getWorkerName(state.currentWorkerId);
         addLog(`${actor} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('statusSick')}`);
         saveState();
@@ -1813,8 +2137,11 @@
     function releaseShiftForAll(id) {
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
-      openConfirmActionModal('release_all', e, () => {
+      openConfirmActionModal('release_all', e, async () => {
         e.status = 'krank_gesucht';
+        if (sb && supabaseUser) {
+          await sb.from('shifts').update({ status: 'krank_gesucht' }).eq('id', id);
+        }
         const actor = t('menuLeitung');
         addLog(`${actor}: ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}) → ${t('btnReleaseAll')}`);
         saveState();
@@ -1886,6 +2213,11 @@
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
 
+      if (isWorkerOnVacation(state.currentWorkerId, e.datum)) {
+        showToast(t('vacationDayInfo', { name: getWorkerName(state.currentWorkerId) }));
+        return;
+      }
+
       const conflict = findOverlap(e.standort, e.datum, e.start, e.ende, e.id);
       if (conflict) {
         showToast(t('errTakeOverOverlap', {
@@ -1906,10 +2238,15 @@
           btnEl.textContent = t('btnClaiming');
         }
 
-        setTimeout(() => {
+        setTimeout(async () => {
           const workerName = getWorkerName(state.currentWorkerId);
           e.mitarbeiter_id = state.currentWorkerId;
           e.status = 'bestaetigt';
+          if (sb && supabaseUser) {
+            await sb.from('shifts')
+              .update({ assigned_worker_id: supabaseUser.id, status: 'bestaetigt' })
+              .eq('id', id);
+          }
           recentlyClaimedId = id;
           claimingShiftId = null;
 
@@ -2033,7 +2370,7 @@
       swapNoteTargetShiftId = null;
     }
 
-    function handleSwapNoteSubmit(event) {
+    async function handleSwapNoteSubmit(event) {
       event.preventDefault();
       if (!swapNoteTargetShiftId) return;
       const e = state.einsaetze.find(x => x.id === swapNoteTargetShiftId);
@@ -2053,6 +2390,34 @@
         start: e.start,
         end: e.ende
       });
+
+      if (sb && supabaseUser) {
+        await sb.from('lead_messages').insert({
+          kind: 'swap_note',
+          sender_id: supabaseUser.id,
+          reference_id: e.id,
+          summary: summaryText,
+          note: customMessage,
+          is_read: false
+        });
+        addLog(t('logSwapNote', {
+          actor,
+          worker: targetWorker,
+          pool: poolLabel,
+          date: dateLabel,
+          start: e.start,
+          end: e.ende
+        }));
+        await loadSupabaseData();
+        closeSwapNoteModal();
+        showToast(t('swapNoteSaved', {
+          worker: targetWorker,
+          date: dateLabel,
+          start: e.start,
+          end: e.ende
+        }));
+        return;
+      }
 
       state.leitungNachrichten.unshift({
         id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -2088,10 +2453,13 @@
       }));
     }
 
-    function markLeadMessageRead(msgId) {
+    async function markLeadMessageRead(msgId) {
       const msg = state.leitungNachrichten.find(m => m.id === msgId);
       if (!msg) return;
       msg.read = true;
+      if (sb && supabaseUser) {
+        await sb.from('lead_messages').update({ is_read: true }).eq('id', msgId);
+      }
       saveState();
       render();
     }
@@ -2134,7 +2502,7 @@
       directSwapTargetShiftId = null;
     }
 
-    function handleDirectSwapSubmit(event) {
+    async function handleDirectSwapSubmit(event) {
       event.preventDefault();
       if (!directSwapTargetShiftId) return;
       const targetShift = state.einsaetze.find(s => s.id === directSwapTargetShiftId);
@@ -2144,6 +2512,52 @@
       const note = document.getElementById('directSwapNoteInput').value.trim();
       const requesterId = state.currentWorkerId;
       const targetWorkerId = targetShift.mitarbeiter_id;
+      const summaryText = t('msgSwapFromTo', {
+        sender: getWorkerName(requesterId),
+        worker: getWorkerName(targetWorkerId),
+        pool: localizePool(targetShift.standort),
+        date: formatShortDate(targetShift.datum),
+        start: targetShift.start,
+        end: targetShift.ende
+      });
+
+      if (sb && supabaseUser) {
+        const { data: createdSwap } = await sb
+          .from('swap_requests')
+          .insert({
+            requester_id: requesterId,
+            target_worker_id: targetWorkerId,
+            target_shift_id: targetShift.id,
+            offered_shift_id: offeredShiftId,
+            note,
+            status: 'waiting_lead'
+          })
+          .select()
+          .single();
+
+        await sb.from('lead_messages').insert({
+          kind: 'direct_swap',
+          sender_id: supabaseUser.id,
+          reference_id: createdSwap ? createdSwap.id : null,
+          summary: summaryText,
+          note,
+          is_read: false
+        });
+
+        addLog(t('directSwapLog', {
+          sender: getWorkerName(requesterId),
+          target: getWorkerName(targetWorkerId),
+          pool: localizePool(targetShift.standort),
+          date: formatShortDate(targetShift.datum),
+          start: targetShift.start,
+          end: targetShift.ende
+        }));
+        await loadSupabaseData();
+        closeDirectSwapModal();
+        showToast(t('directSwapSentToast', { worker: getWorkerName(targetWorkerId) }));
+        return;
+      }
+
       const swapId = 'swap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
 
       state.swapRequests.unshift({
@@ -2155,15 +2569,6 @@
         note,
         status: 'waiting_lead',
         createdAt: nowTimestampDE()
-      });
-
-      const summaryText = t('msgSwapFromTo', {
-        sender: getWorkerName(requesterId),
-        worker: getWorkerName(targetWorkerId),
-        pool: localizePool(targetShift.standort),
-        date: formatShortDate(targetShift.datum),
-        start: targetShift.start,
-        end: targetShift.ende
       });
 
       state.leitungNachrichten.unshift({
@@ -2197,12 +2602,15 @@
       showToast(t('directSwapSentToast', { worker: getWorkerName(targetWorkerId) }));
     }
 
-    function respondToDirectSwap(swapId, accept) {
+    async function respondToDirectSwap(swapId, accept) {
       const req = state.swapRequests.find(r => r.id === swapId);
       if (!req || req.status !== 'waiting_worker') return;
 
       if (!accept) {
         req.status = 'rejected';
+        if (sb && supabaseUser) {
+          await sb.from('swap_requests').update({ status: 'rejected' }).eq('id', swapId);
+        }
         addLog(`${getWorkerName(req.targetWorkerId)} hat Tauschanfrage von ${getWorkerName(req.requesterId)} abgelehnt.`);
         saveState();
         render();
@@ -2211,13 +2619,16 @@
       }
 
       req.status = 'waiting_lead';
+      if (sb && supabaseUser) {
+        await sb.from('swap_requests').update({ status: 'waiting_lead' }).eq('id', swapId);
+      }
       addLog(`${getWorkerName(req.targetWorkerId)} hat Tausch mit ${getWorkerName(req.requesterId)} angenommen – wartet auf Leitung.`);
       saveState();
       render();
       showToast(t('swapStatusWaitingLead'));
     }
 
-    function decideLeadSwap(swapId, approve) {
+    async function decideLeadSwap(swapId, approve) {
       const req = state.swapRequests.find(r => r.id === swapId);
       if (!req || req.status !== 'waiting_lead') return;
 
@@ -2226,6 +2637,10 @@
         (state.leitungNachrichten || []).forEach(m => {
           if (m.swapId === swapId) m.read = true;
         });
+        if (sb && supabaseUser) {
+          await sb.from('swap_requests').update({ status: 'rejected' }).eq('id', swapId);
+          await sb.from('lead_messages').update({ is_read: true }).eq('reference_id', swapId);
+        }
         addLog(`${t('menuLeitung')}: Tauschanfrage zwischen ${getWorkerName(req.requesterId)} und ${getWorkerName(req.targetWorkerId)} abgelehnt.`);
         saveState();
         render();
@@ -2235,6 +2650,25 @@
 
       const targetShift = state.einsaetze.find(s => s.id === req.targetShiftId);
       const offeredShift = req.offeredShiftId ? state.einsaetze.find(s => s.id === req.offeredShiftId) : null;
+
+      if (sb && supabaseUser) {
+        if (targetShift) {
+          await sb.from('shifts')
+            .update({ assigned_worker_id: req.requesterId, status: 'bestaetigt' })
+            .eq('id', targetShift.id);
+        }
+        if (offeredShift) {
+          await sb.from('shifts')
+            .update({ assigned_worker_id: req.targetWorkerId, status: 'bestaetigt' })
+            .eq('id', offeredShift.id);
+        }
+        await sb.from('swap_requests').update({ status: 'approved' }).eq('id', swapId);
+        await sb.from('lead_messages').update({ is_read: true }).eq('reference_id', swapId);
+        addLog(`${t('menuLeitung')}: Schichttausch zwischen ${getWorkerName(req.requesterId)} und ${getWorkerName(req.targetWorkerId)} freigegeben.`);
+        await loadSupabaseData();
+        showToast(t('swapApprovedToast'));
+        return;
+      }
 
       if (targetShift) {
         targetShift.mitarbeiter_id = req.requesterId;
@@ -2256,11 +2690,13 @@
     }
 
     function getSampleOcrRows() {
+      const cleaners = getActiveCleaners();
+      const ids = cleaners.map(c => c.id);
       return [
         {
           selected: true,
           standort: 'Hallenbad',
-          mitarbeiter_id: 'anna',
+          mitarbeiter_id: ids[0] || 'anna',
           datum: '2026-12-27',
           start: '07:30',
           ende: '10:30',
@@ -2269,7 +2705,7 @@
         {
           selected: true,
           standort: 'Freibad',
-          mitarbeiter_id: 'lisa',
+          mitarbeiter_id: ids[1] || ids[0] || 'lisa',
           datum: '2026-12-27',
           start: '11:00',
           ende: '14:00',
@@ -2278,7 +2714,7 @@
         {
           selected: true,
           standort: 'Hallenbad',
-          mitarbeiter_id: 'sabine',
+          mitarbeiter_id: ids[2] || ids[0] || 'sabine',
           datum: '2026-12-28',
           start: '08:00',
           ende: '11:30',
@@ -2329,7 +2765,7 @@
     }
 
     function renderOcrDraftRows() {
-      const cleaners = MITARBEITER.filter(m => m.role === 'worker');
+      const cleaners = getActiveCleaners();
       const container = document.getElementById('ocrDraftRows');
       container.innerHTML = ocrDraftRows.map((row, idx) => `
         <div class="p-3 rounded-2xl border ${row.selected ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-slate-50 opacity-70'} space-y-2">
@@ -2367,7 +2803,7 @@
       }
     }
 
-    function applyOcrDrafts() {
+    async function applyOcrDrafts() {
       const errBox = document.getElementById('ocrImportError');
       const selectedRows = ocrDraftRows.filter(r => r.selected);
 
@@ -2394,6 +2830,29 @@
       }
 
       errBox.classList.add('hidden');
+      if (sb && supabaseUser) {
+        const payload = selectedRows.map(r => ({
+          pool: r.standort,
+          assigned_worker_id: r.mitarbeiter_id,
+          shift_date: r.datum,
+          start_time: r.start,
+          end_time: r.ende,
+          status: 'ausstehend',
+          note: r.notiz || ''
+        }));
+        if (payload.length > 0) {
+          await sb.from('shifts').insert(payload);
+        }
+        selectedRows.forEach(r => {
+          addLog(`${t('menuLeitung')} (OCR): ${getWorkerName(r.mitarbeiter_id)} (${localizePool(r.standort)}, ${formatShortDate(r.datum)} ${r.start}–${r.ende}) +`);
+        });
+        await loadSupabaseData();
+        ocrDraftRows = [];
+        closeOcrModal();
+        showToast(t('ocrImportedToast', { count: selectedRows.length }));
+        return;
+      }
+
       selectedRows.forEach((r, i) => {
         state.einsaetze.push({
           id: 'e_ocr_' + Date.now() + '_' + i,
@@ -2416,6 +2875,7 @@
     }
 
     function openCreateModal() {
+      populateNewShiftWorkerSelect();
       document.getElementById('createError').classList.add('hidden');
       document.getElementById('newDatum').value = state.selectedDay || REFERENCE_DATE;
       document.getElementById('newStart').value = '14:00';
@@ -2432,7 +2892,7 @@
       document.getElementById('createModal').classList.add('hidden');
     }
 
-    function handleCreateSubmit(event) {
+    async function handleCreateSubmit(event) {
       event.preventDefault();
       const standort = document.getElementById('newStandort').value;
       const mitarbeiter_id = document.getElementById('newMitarbeiter').value;
@@ -2463,16 +2923,34 @@
       }
 
       errBox.classList.add('hidden');
-      state.einsaetze.push({
-        id: 'e_' + Date.now(),
-        standort,
-        mitarbeiter_id,
-        datum,
-        start,
-        ende,
-        status: 'ausstehend',
-        notiz
-      });
+      if (sb && supabaseUser) {
+        const { error } = await sb.from('shifts').insert({
+          pool: standort,
+          assigned_worker_id: mitarbeiter_id,
+          shift_date: datum,
+          start_time: start,
+          end_time: ende,
+          status: 'ausstehend',
+          note: notiz
+        });
+        if (error) {
+          errText.textContent = error.message;
+          errBox.classList.remove('hidden');
+          return;
+        }
+        await loadSupabaseData();
+      } else {
+        state.einsaetze.push({
+          id: 'e_' + Date.now(),
+          standort,
+          mitarbeiter_id,
+          datum,
+          start,
+          ende,
+          status: 'ausstehend',
+          notiz
+        });
+      }
       addLog(`${t('menuLeitung')}: ${getWorkerName(mitarbeiter_id)} (${localizePool(standort)}, ${formatShortDate(datum)} ${start}–${ende}) +`);
       saveState();
       closeCreateModal();
@@ -2487,7 +2965,7 @@
       document.getElementById('reassignInfo').textContent =
         `${localizePool(e.standort)} · ${formatDateLocalized(e.datum)} · ${e.start}–${e.ende}`;
 
-      const cleaners = MITARBEITER.filter(m => m.role === 'worker');
+      const cleaners = getActiveCleaners();
       const container = document.getElementById('reassignButtons');
       container.innerHTML = cleaners.map(m => `
         <button type="button" onclick="performReassign('${m.id}')"
@@ -2505,11 +2983,16 @@
       reassignTargetId = null;
     }
 
-    function performReassign(newWorkerId) {
+    async function performReassign(newWorkerId) {
       const e = state.einsaetze.find(x => x.id === reassignTargetId);
       if (!e) return;
       e.mitarbeiter_id = newWorkerId;
       e.status = 'ausstehend';
+      if (sb && supabaseUser) {
+        await sb.from('shifts')
+          .update({ assigned_worker_id: newWorkerId, status: 'ausstehend' })
+          .eq('id', e.id);
+      }
       addLog(`${t('menuLeitung')}: ${localizePool(e.standort)} ${formatShortDate(e.datum)} (${e.start}–${e.ende}) → ${getWorkerName(newWorkerId)}`);
       saveState();
       closeReassignModal();
@@ -2554,7 +3037,9 @@
       const loginPinInput = document.getElementById('loginPinInput');
       if (loginPinInput) loginPinInput.placeholder = t('loginPinPlaceholder');
       document.getElementById('txtLoginSubmitBtn').textContent = t('loginSubmitBtn');
-      document.getElementById('txtLoginHint').textContent = t('loginHint');
+      document.getElementById('txtLoginHint').textContent = isSupabaseConfigured
+        ? 'Supabase Auth aktiv: Melde dich mit deiner Test-E-Mail und deinem Passwort an.'
+        : t('loginHint');
       document.getElementById('txtDrawerLogout').textContent = t('drawerLogout');
       document.getElementById('txtFooterLogout').textContent = t('drawerLogout');
 
@@ -2636,7 +3121,9 @@
       });
 
       document.getElementById('txtLogTitle').textContent = t('logTitle');
-      document.getElementById('txtFooterNote').textContent = t('footerNote');
+      document.getElementById('txtFooterNote').textContent = sb
+        ? 'Live verbunden mit Supabase (PostgreSQL & Realtime).'
+        : t('footerNote');
       document.getElementById('txtFooterReset').textContent = t('footerReset');
 
       document.getElementById('txtCreateModalTitle').textContent = t('createModalTitle');
@@ -2666,6 +3153,13 @@
 
       const loginScreen = document.getElementById('loginScreen');
       const appShell = document.getElementById('appShell');
+      const sbFields = document.getElementById('supabaseLoginFields');
+      const demoFields = document.getElementById('demoLoginFields');
+      if (sbFields && demoFields) {
+        sbFields.classList.toggle('hidden', !isSupabaseConfigured);
+        demoFields.classList.toggle('hidden', isSupabaseConfigured);
+      }
+
       if (!state.isAuthenticated) {
         if (loginScreen) loginScreen.classList.remove('hidden');
         if (appShell) appShell.classList.add('hidden');
@@ -2880,7 +3374,7 @@
                     <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-amber-900">
                       <span>${isVacationReq
                         ? `🌴 ${t('vacationRequestLabel')} · ${msg.sender} (${formatShortDate(msg.von)} – ${formatShortDate(msg.bis)})`
-                        : `🔄 ${msg.sender} → ${msg.targetWorker} (${localizePool(msg.standort)})`}</span>
+                        : `🔄 ${msg.sender}${msg.targetWorker ? ` → ${msg.targetWorker}` : ''} (${localizePool(msg.standort)})`}</span>
                       <span class="text-amber-700/80 font-semibold">${msg.zeit}</span>
                     </div>
                     <p class="text-xs font-bold text-slate-900">${msg.summary}</p>
@@ -3075,7 +3569,7 @@
                       <span class="text-sm font-extrabold text-slate-900">${getWorkerName(s.mitarbeiter_id)}</span>
                       <span class="text-xs font-bold text-slate-700">⏰ ${s.start} – ${s.ende}</span>
                     </div>
-                    ${s.notiz ? `<p class="text-xs text-slate-500">📝 ${s.notiz}</p>` : ''}
+                    ${s.notiz ? `<p class="text-xs text-slate-500 mt-1">📝 ${s.notiz}</p>` : ''}
                     <div class="pt-2 border-t border-slate-100 flex gap-2">
                       <button type="button" onclick="openReassignModal('${s.id}')"
                         class="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs cursor-pointer">
@@ -3471,7 +3965,7 @@
       const workerFilter = state.teamFilterWorker || 'alle';
       const poolFilter = state.teamFilterPool || 'Alle';
       const searchQ = (state.teamSearchQuery || '').trim().toLowerCase();
-      const cleaners = MITARBEITER.filter(m => m.role === 'worker');
+      const cleaners = getActiveCleaners();
 
       const filteredShifts = sortEinsaetze(state.einsaetze).filter(e => {
         if (workerFilter !== 'alle' && e.mitarbeiter_id !== workerFilter) return false;
@@ -3612,6 +4106,22 @@
     }
 
     render();
+    if (sb) {
+      sb.auth.getSession().then(async ({ data }) => {
+        if (data && data.session && data.session.user) {
+          supabaseUser = data.session.user;
+          state.isAuthenticated = true;
+          await loadSupabaseData();
+          setupSupabaseRealtime();
+        } else {
+          state.isAuthenticated = false;
+          render();
+        }
+      }).catch(() => {
+        state.isAuthenticated = false;
+        render();
+      });
+    }
   </script>
 </body>
 </html>
