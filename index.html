@@ -2283,17 +2283,45 @@
 
         setTimeout(async () => {
           const workerName = getWorkerName(state.currentWorkerId);
+          const poolLabel = localizePool(e.standort);
+          const dateLabel = formatShortDate(e.datum);
+          const summaryText = `🙌 ${workerName} springt ein (${poolLabel}, ${dateLabel} ${e.start}–${e.ende})`;
+
           e.mitarbeiter_id = state.currentWorkerId;
           e.status = 'bestaetigt';
           if (sb && supabaseUser) {
             await sb.from('shifts')
               .update({ assigned_worker_id: supabaseUser.id, status: 'bestaetigt' })
               .eq('id', id);
+            await sb.from('lead_messages').insert({
+              kind: 'info',
+              sender_id: supabaseUser.id,
+              reference_id: e.id,
+              summary: summaryText,
+              note: e.notiz || '',
+              is_read: false
+            });
+          } else {
+            if (!Array.isArray(state.leitungNachrichten)) state.leitungNachrichten = [];
+            state.leitungNachrichten.unshift({
+              id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              kind: 'info',
+              sender: workerName,
+              targetWorker: '',
+              standort: e.standort,
+              datum: e.datum,
+              start: e.start,
+              ende: e.ende,
+              summary: summaryText,
+              note: e.notiz || '',
+              zeit: nowTimestampDE(),
+              read: false
+            });
           }
           recentlyClaimedId = id;
           claimingShiftId = null;
 
-          addLog(`${workerName} (${localizePool(e.standort)}, ${formatShortDate(e.datum)} ${e.start}–${e.ende}) → ${t('btnTakeOver')}`);
+          addLog(`${workerName} (${poolLabel}, ${dateLabel} ${e.start}–${e.ende}) → ${t('btnTakeOver')}`);
           saveState();
           render();
 
