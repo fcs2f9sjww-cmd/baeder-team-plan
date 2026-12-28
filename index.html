@@ -364,7 +364,6 @@
             <input type="text" id="newNotiz" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
           </div>
 
-          <!-- NEU: Zustimmung erforderlich Checkbox -->
           <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-sky-50 border border-sky-200 cursor-pointer">
             <input type="checkbox" id="newRequiresApproval" class="mt-0.5 w-4 h-4 accent-sky-600 rounded" />
             <span class="text-xs leading-snug">
@@ -406,7 +405,7 @@
         <form id="overtimeReductionForm" onsubmit="handleOvertimeReductionSubmit(event)" class="space-y-3.5">
           <div>
             <label for="otrWorker" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Putzkraft</label>
-            <select id="otrWorker" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500"></select>
+            <select id="otrWorker" onchange="syncOtrDefaultHours()" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500"></select>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -622,7 +621,6 @@
             </div>
           </div>
 
-          <!-- NEU: Feiertage-Anzeige im Urlaubs-Modal -->
           <div id="vacationHolidayHints" class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs text-amber-950 space-y-1"></div>
 
           <div>
@@ -706,11 +704,12 @@
       return NRW_HOLIDAYS[isoDate] || null;
     }
 
+    // Standard-Regelarbeitszeit je Mitarbeiter (z. B. Vollzeit, Teilzeit, Vertretung)
     const MITARBEITER = [
-      { id: 'anna', name: 'Anna', role: 'worker' },
-      { id: 'lisa', name: 'Lisa', role: 'worker' },
-      { id: 'sabine', name: 'Sabine', role: 'worker' },
-      { id: 'admin', name: 'Teamleitung (Admin)', role: 'admin' }
+      { id: 'anna', name: 'Anna', role: 'worker', contractLabel: 'Vollzeit', dailyHours: 8, monthlyHours: 160 },
+      { id: 'lisa', name: 'Lisa', role: 'worker', contractLabel: 'Teilzeit', dailyHours: 5, monthlyHours: 100 },
+      { id: 'sabine', name: 'Sabine', role: 'worker', contractLabel: 'Vertretung', dailyHours: 4, monthlyHours: 60 },
+      { id: 'admin', name: 'Teamleitung (Admin)', role: 'admin', contractLabel: 'Leitung', dailyHours: 8, monthlyHours: 160 }
     ];
 
     const TRANSLATIONS = {
@@ -762,7 +761,7 @@
         btnReassign: 'Neu zuweisen',
         btnReleaseAll: 'Für alle freigeben',
         confirmReleaseAllText: 'Möchtest du den Einsatz am {date} ({start}–{end}) im {pool} wirklich für das gesamte Team zum Einspringen freigeben?',
-        toastReleaseAll: '📢 Einsatz ist nun für alle Putzkräfte zum Einspringen freiggeben.',
+        toastReleaseAll: '📢 Einsatz ist nun für alle Putzkräfte zum Einspringen freigeben.',
         subTabMyHours: 'Meine Stunden',
         subTabTeamPlan: 'Teamplan',
         kpiDone: 'Geleistet',
@@ -809,7 +808,7 @@
         swapRejectedToast: 'Tauschanfrage abgelehnt.',
         btnPhotoImport: 'Foto-Import (OCR)',
         ocrModalTitle: 'Schichtplan-Foto prüfen & importieren',
-        ocrModalSubtitle: 'Erkannte Zeilen prüfen, anpassen und in den Plan übernehmen.',
+        ocrModalSubtitle: 'Erkannte Zeilen prüfen, bei Bedarf anpassen und übernehmen.',
         btnChoosePhoto: '📷 Foto wählen',
         btnSampleScan: '✨ Beispiel-Aushang',
         btnApplyOcr: 'In Plan übernehmen',
@@ -1053,9 +1052,20 @@
       mk: {},
       ru: {}
     };
-    // Fallback für mk/ru auf de/en-Keys sicherstellen, damit die Datei kompakt und fehlerfrei bleibt
     TRANSLATIONS.mk = { ...TRANSLATIONS.de, appTitle: 'План на тим за базени', menuPutzkraft: 'Хигиеничар', menuLeitung: 'Раководство', menuLeitungUebersicht: 'Дневен преглед', menuKalenderTeamplan: 'Календар и тимски план' };
     TRANSLATIONS.ru = { ...TRANSLATIONS.de, appTitle: 'План команды бассейнов', menuPutzkraft: 'Уборка', menuLeitung: 'Руководство', menuLeitungUebersicht: 'Дневной обзор', menuKalenderTeamplan: 'Календарь и график' };
+
+    function buildDefaultWorkerHoursMap() {
+      const map = {};
+      MITARBEITER.filter(m => m.role === 'worker').forEach(m => {
+        map[m.id] = {
+          dailyHours: m.dailyHours,
+          monthlyHours: m.monthlyHours,
+          contractLabel: m.contractLabel
+        };
+      });
+      return map;
+    }
 
     function getDefaultState() {
       const todayMonthKey = REFERENCE_DATE.slice(0, 7);
@@ -1070,8 +1080,10 @@
         filter: 'Alle',
         regularDailyHours: 8,
         regularMonthlyHours: 160,
+        workerHoursMap: buildDefaultWorkerHoursMap(),
         overtimeReductionRequests: [],
         urlaube: [],
+        mitarbeiterNachrichten: [],
         einsaetze: [
           {
             id: 'e_past_1',
@@ -1240,20 +1252,76 @@
       return MITARBEITER.filter(m => m.role === 'worker');
     }
 
+    // Liefert individuelle reguläre Stunden (Tages- & Monats-Soll) für jede Putzkraft
+    function getWorkerRegularHours(workerId) {
+      const defaults = buildDefaultWorkerHoursMap();
+      const mapEntry = (state.workerHoursMap && state.workerHoursMap[workerId]) || null;
+      const fallback = defaults[workerId] || {
+        dailyHours: Number(state.regularDailyHours) > 0 ? Number(state.regularDailyHours) : 8,
+        monthlyHours: Number(state.regularMonthlyHours) > 0 ? Number(state.regularMonthlyHours) : 160,
+        contractLabel: 'Individuell'
+      };
+      return {
+        dailyHours: mapEntry && Number(mapEntry.dailyHours) > 0 ? Number(mapEntry.dailyHours) : fallback.dailyHours,
+        monthlyHours: mapEntry && Number(mapEntry.monthlyHours) > 0 ? Number(mapEntry.monthlyHours) : fallback.monthlyHours,
+        contractLabel: (mapEntry && mapEntry.contractLabel) ? mapEntry.contractLabel : fallback.contractLabel
+      };
+    }
+
+    // Speichert individuelle reguläre Stunden für eine einzelne Putzkraft
+    function saveIndividualWorkerHours(workerId, dailyVal, monthlyVal, contractLabelVal = '') {
+      if (!workerId) return;
+      const d = Number(dailyVal);
+      const m = Number(monthlyVal);
+      if (!(d > 0) || !(m > 0)) {
+        showToast('Bitte gültige Stunden (> 0) für Tag und Monat eingeben.');
+        return;
+      }
+      if (!state.workerHoursMap || typeof state.workerHoursMap !== 'object') {
+        state.workerHoursMap = buildDefaultWorkerHoursMap();
+      }
+      const prev = getWorkerRegularHours(workerId);
+      const nextLabel = (contractLabelVal || '').trim() || prev.contractLabel || 'Individuell';
+      state.workerHoursMap[workerId] = {
+        dailyHours: d,
+        monthlyHours: m,
+        contractLabel: nextLabel
+      };
+
+      const workerName = getWorkerName(workerId);
+      addLog(`${t('menuLeitung')}: Reguläre Stunden für ${workerName} (${nextLabel}) auf ${formatHours(d)} Std./Tag · ${formatHours(m)} Std./Monat gesetzt.`);
+      saveState();
+      render();
+      showToast(`⚙️ Regelarbeitszeit für ${workerName} gespeichert.`);
+    }
+
+    function syncOtrDefaultHours() {
+      const workerSel = document.getElementById('otrWorker');
+      const hoursInput = document.getElementById('otrHours');
+      if (!workerSel || !hoursInput) return;
+      const cfg = getWorkerRegularHours(workerSel.value);
+      hoursInput.value = String(Math.max(0.5, Math.min(12, cfg.dailyHours / 2)));
+    }
+
     function populateNewShiftWorkerSelect(selectedId = null) {
       const sel = document.getElementById('newMitarbeiter');
       if (!sel) return;
       const cleaners = getActiveCleaners();
-      sel.innerHTML = cleaners.map(c =>
-        `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${c.name}</option>`
-      ).join('');
+      sel.innerHTML = cleaners.map(c => {
+        const cfg = getWorkerRegularHours(c.id);
+        return `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${c.name} (${cfg.contractLabel}, ${formatHours(cfg.dailyHours)}h/T)</option>`;
+      }).join('');
     }
 
     function populateOtrWorkerSelect() {
       const sel = document.getElementById('otrWorker');
       if (!sel) return;
       const cleaners = getActiveCleaners();
-      sel.innerHTML = cleaners.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      sel.innerHTML = cleaners.map(c => {
+        const cfg = getWorkerRegularHours(c.id);
+        return `<option value="${c.id}">${c.name} (${cfg.contractLabel} · ${formatHours(cfg.dailyHours)} Std./Tag)</option>`;
+      }).join('');
+      syncOtrDefaultHours();
     }
 
     async function loadSupabaseData() {
@@ -1374,6 +1442,22 @@
 
     function setupSupabaseRealtime() {
       if (!sb || supabaseRealtimeChannel) return;
+      if (typeof window.WebSocket !== 'function') return;
+      if (window.location && (window.location.protocol === 'about:' || window.location.protocol === 'blob:')) return;
+
+      const NativeWebSocket = window.WebSocket;
+      let socketBlocked = false;
+      window.WebSocket = new Proxy(NativeWebSocket, {
+        construct(target, args) {
+          try {
+            return new target(...args);
+          } catch (e) {
+            socketBlocked = true;
+            throw e;
+          }
+        }
+      });
+
       try {
         supabaseRealtimeChannel = sb
           .channel('baeder-team-plan-live')
@@ -1383,9 +1467,25 @@
           .on('postgres_changes', { event: '*', schema: 'public', table: 'swap_requests' }, () => loadSupabaseData())
           .on('postgres_changes', { event: '*', schema: 'public', table: 'lead_messages' }, () => loadSupabaseData())
           .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_logs' }, () => loadSupabaseData())
-          .subscribe();
+          .subscribe((status, err) => {
+            if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || err || socketBlocked) {
+              teardownSupabaseRealtime();
+            }
+          });
       } catch (err) {
-        console.warn('Supabase Realtime (WebSocket) ist in dieser Umgebung nicht verfügbar:', err.message);
+        supabaseRealtimeChannel = null;
+      } finally {
+        window.WebSocket = NativeWebSocket;
+      }
+    }
+
+    function teardownSupabaseRealtime() {
+      if (sb && supabaseRealtimeChannel) {
+        try {
+          sb.removeChannel(supabaseRealtimeChannel);
+        } catch (_) {
+          // Ignorieren, falls Channel bereits geschlossen ist
+        }
         supabaseRealtimeChannel = null;
       }
     }
@@ -1457,6 +1557,19 @@
 
     function sortEinsaetze(list) {
       return [...list].sort((a, b) => {
+        const aIsToday = a.datum === REFERENCE_DATE;
+        const bIsToday = b.datum === REFERENCE_DATE;
+        if (aIsToday !== bIsToday) return aIsToday ? -1 : 1;
+
+        const aIsPast = a.datum < REFERENCE_DATE;
+        const bIsPast = b.datum < REFERENCE_DATE;
+        if (aIsPast !== bIsPast) return aIsPast ? 1 : -1;
+
+        if (!aIsPast && !bIsPast) {
+          if (a.datum !== b.datum) return a.datum.localeCompare(b.datum);
+          return toMinutes(a.start) - toMinutes(b.start);
+        }
+
         if (a.datum !== b.datum) return b.datum.localeCompare(a.datum);
         return toMinutes(b.start) - toMinutes(a.start);
       });
@@ -1540,15 +1653,29 @@
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.einsaetze) && Array.isArray(parsed.protokoll)) {
             const defaults = getDefaultState();
+            const mergedWorkerHoursMap = buildDefaultWorkerHoursMap();
+            if (parsed.workerHoursMap && typeof parsed.workerHoursMap === 'object') {
+              Object.entries(parsed.workerHoursMap).forEach(([wId, cfg]) => {
+                if (cfg && typeof cfg === 'object') {
+                  mergedWorkerHoursMap[wId] = {
+                    dailyHours: Number(cfg.dailyHours) > 0 ? Number(cfg.dailyHours) : (mergedWorkerHoursMap[wId]?.dailyHours || 8),
+                    monthlyHours: Number(cfg.monthlyHours) > 0 ? Number(cfg.monthlyHours) : (mergedWorkerHoursMap[wId]?.monthlyHours || 160),
+                    contractLabel: cfg.contractLabel || mergedWorkerHoursMap[wId]?.contractLabel || 'Individuell'
+                  };
+                }
+              });
+            }
             return {
               ...defaults,
               ...parsed,
               regularDailyHours: Number(parsed.regularDailyHours) > 0 ? Number(parsed.regularDailyHours) : 8,
               regularMonthlyHours: Number(parsed.regularMonthlyHours) > 0 ? Number(parsed.regularMonthlyHours) : 160,
+              workerHoursMap: mergedWorkerHoursMap,
               overtimeReductionRequests: Array.isArray(parsed.overtimeReductionRequests) ? parsed.overtimeReductionRequests : [],
               isAuthenticated: Boolean(parsed.isAuthenticated),
               currentWorkerId: MITARBEITER.some(m => m.id === parsed.currentWorkerId) ? parsed.currentWorkerId : 'anna',
               urlaube: Array.isArray(parsed.urlaube) ? parsed.urlaube : [],
+              mitarbeiterNachrichten: Array.isArray(parsed.mitarbeiterNachrichten) ? parsed.mitarbeiterNachrichten : [],
               urlaubAnfragen: Array.isArray(parsed.urlaubAnfragen) ? parsed.urlaubAnfragen : [],
               leitungNachrichten: Array.isArray(parsed.leitungNachrichten) ? parsed.leitungNachrichten : [],
               swapRequests: Array.isArray(parsed.swapRequests) ? parsed.swapRequests : []
@@ -1561,19 +1688,6 @@
       return getDefaultState();
     }
 
-    // Regelarbeitszeit speichern (Leitung)
-    function updateRegularHours(dailyVal, monthlyVal) {
-      const d = Number(dailyVal);
-      const m = Number(monthlyVal);
-      if (d > 0) state.regularDailyHours = d;
-      if (m > 0) state.regularMonthlyHours = m;
-      addLog(`${t('menuLeitung')}: Regelarbeitszeit auf ${state.regularDailyHours} Std./Tag · ${state.regularMonthlyHours} Std./Monat gesetzt.`);
-      saveState();
-      render();
-      showToast('⚙️ Regelarbeitszeit gespeichert.');
-    }
-
-    // Putzkraft antwortet auf zustimmungspflichtige Schicht
     async function respondToShiftApproval(id, accept) {
       const e = state.einsaetze.find(x => x.id === id);
       if (!e) return;
@@ -1618,11 +1732,9 @@
       showToast(accept ? '✅ Schicht bestätigt!' : 'Schicht abgelehnt – Leitung wurde informiert.');
     }
 
-    // Überstundenabbau-Modal & Logik
     function openOvertimeReductionModal() {
       populateOtrWorkerSelect();
       document.getElementById('otrDate').value = state.selectedDay || REFERENCE_DATE;
-      document.getElementById('otrHours').value = String(state.regularDailyHours || 4);
       document.getElementById('otrNote').value = '';
       document.getElementById('overtimeReductionModal').classList.remove('hidden');
     }
@@ -1649,12 +1761,27 @@
       };
       state.overtimeReductionRequests.unshift(req);
 
-      const summary = `⚖️ Überstundenabbau angefragt für ${getWorkerName(workerId)} (${formatShortDate(date)}, -${formatHours(hours)} Std.)`;
+      const workerName = getWorkerName(workerId);
+      const summary = `⚖️ Überstundenabbau angefragt für ${workerName} (${formatShortDate(date)}, -${formatHours(hours)} Std.)`;
+
+      if (!Array.isArray(state.mitarbeiterNachrichten)) state.mitarbeiterNachrichten = [];
+      state.mitarbeiterNachrichten.unshift({
+        id: 'mmsg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        recipientId: workerId,
+        kind: 'overtime_reduction',
+        requestId: req.id,
+        title: `⚖️ Überstundenabbau-Anfrage (${formatShortDate(date)})`,
+        text: `${t('menuLeitung')} schlägt dir vor, am ${formatDateLocalized(date)} ${formatHours(hours)} Std. Überstunden abzubauen.`,
+        note,
+        zeit: nowTimestampDE(),
+        read: false
+      });
+
       addLog(summary);
       saveState();
       closeOvertimeReductionModal();
       render();
-      showToast(`⚖️ Anfrage an ${getWorkerName(workerId)} gesendet.`);
+      showToast(`⚖️ Anfrage an ${workerName} gesendet.`);
     }
 
     function respondToOvertimeReduction(reqId, accept) {
@@ -1691,23 +1818,6 @@
       return (state.urlaube || []).some(u =>
         u.mitarbeiter_id === workerId && u.von <= isoDate && isoDate <= u.bis
       );
-    }
-
-    function getVacationForWorkerOnDate(workerId, isoDate) {
-      if (!workerId || !isoDate) return null;
-      return (state.urlaube || []).find(u =>
-        u.mitarbeiter_id === workerId && u.von <= isoDate && isoDate <= u.bis
-      ) || null;
-    }
-
-    function getPendingVacationForWorkerOnDate(workerId, isoDate) {
-      if (!workerId || !isoDate) return null;
-      return (state.urlaubAnfragen || []).find(req =>
-        req.status === 'pending' &&
-        req.mitarbeiter_id === workerId &&
-        req.von <= isoDate &&
-        isoDate <= req.bis
-      ) || null;
     }
 
     function renderVacationHolidayHints() {
@@ -1853,7 +1963,6 @@
       showToast(t('vacationRequestSentToast', { start: formatShortDate(von), end: formatShortDate(bis) }));
     }
 
-    // Leitung kann Urlaubszeitraum direkt vor der Bestätigung ändern
     function decideVacationRequest(requestId, approve) {
       const req = (state.urlaubAnfragen || []).find(r => r.id === requestId);
       if (!req || req.status !== 'pending') return;
@@ -2623,6 +2732,19 @@
           notiz
         });
       }
+
+      if (!Array.isArray(state.mitarbeiterNachrichten)) state.mitarbeiterNachrichten = [];
+      state.mitarbeiterNachrichten.unshift({
+        id: 'mmsg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        recipientId: mitarbeiter_id,
+        kind: 'new_shift',
+        title: `📋 Neuer Einsatz: ${localizePool(standort)}`,
+        text: `${formatDateLocalized(datum)} · ${start}–${ende}${requiresApproval ? ' (Zustimmung erforderlich)' : ''}`,
+        note: notiz,
+        zeit: nowTimestampDE(),
+        read: false
+      });
+
       addLog(`${t('menuLeitung')}: ${getWorkerName(mitarbeiter_id)} (${localizePool(standort)}, ${formatShortDate(datum)} ${start}–${ende})${requiresApproval ? ' [Zustimmung erforderlich]' : ''}`);
       saveState();
       closeCreateModal();
@@ -2907,10 +3029,45 @@
       const openShifts = filtered.filter(e => e.status === 'krank_gesucht');
       const myShifts = filtered.filter(e => e.mitarbeiter_id === state.currentWorkerId && e.status !== 'krank_gesucht');
       const myOtr = (state.overtimeReductionRequests || []).filter(r => r.workerId === state.currentWorkerId && r.status === 'pending');
+      const myMessages = (state.mitarbeiterNachrichten || []).filter(m => m.recipientId === state.currentWorkerId && !m.read);
+      const myCfg = getWorkerRegularHours(state.currentWorkerId);
 
-      let html = '';
+      let html = `
+        <section class="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2 text-xs">
+          <span class="font-bold text-slate-600">🕒 Dein Regelsoll (${myCfg.contractLabel}):</span>
+          <span class="font-extrabold text-sky-900 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full">
+            ${formatHours(myCfg.dailyHours)} Std./Tag · ${formatHours(myCfg.monthlyHours)} Std./Monat
+          </span>
+        </section>
+      `;
 
-      // Anfragen zum Überstundenabbau für Putzkraft
+      if (myMessages.length > 0) {
+        html += `
+          <section class="bg-sky-50 border border-sky-300 rounded-2xl p-4 shadow-sm space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-extrabold text-sky-950">✉️ Neue Nachrichten der Leitung</h2>
+              <span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-sky-600 text-white">${myMessages.length}</span>
+            </div>
+            ${myMessages.map(msg => `
+              <div class="bg-white rounded-xl p-3 border border-sky-200 space-y-1.5">
+                <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-sky-900">
+                  <span>${msg.title}</span>
+                  <span class="text-slate-400 font-semibold">${msg.zeit}</span>
+                </div>
+                <p class="text-xs font-semibold text-slate-800">${msg.text}</p>
+                ${msg.note ? `<p class="text-xs text-slate-600 italic">„${msg.note}“</p>` : ''}
+                <div class="flex justify-end pt-1">
+                  <button type="button" onclick="markWorkerMessageRead('${msg.id}')"
+                    class="px-3 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold text-xs cursor-pointer">
+                    ✓ Gelesen
+                  </button>
+                </div>
+              </div>
+            `).join('')}
+          </section>
+        `;
+      }
+
       if (myOtr.length > 0) {
         html += `
           <section class="bg-violet-50 border border-violet-300 rounded-2xl p-4 shadow-sm space-y-2.5">
@@ -2959,32 +3116,58 @@
       return html;
     }
 
+    function markWorkerMessageRead(msgId) {
+      const msg = (state.mitarbeiterNachrichten || []).find(m => m.id === msgId);
+      if (!msg) return;
+      msg.read = true;
+      saveState();
+      render();
+    }
+
     function renderLeadView(filtered) {
       const unreadMessages = (state.leitungNachrichten || []).filter(m => !m.read);
       const pendingLeadSwaps = (state.swapRequests || []).filter(r => r.status === 'waiting_lead');
+      const cleaners = getActiveCleaners();
 
-      // Regelarbeitszeit-Einstellung für Leitung
-      const regularHoursCard = `
-        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h2 class="text-xs font-extrabold uppercase tracking-wide text-slate-700">⚙️ Reguläre Arbeitszeit (Überstunden-Basis)</h2>
+      // Individuelle reguläre Stunden je Putzkraft (Teilzeit, Vollzeit, Vertretung)
+      const individualHoursCard = `
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wide text-slate-800">⚙️ Reguläre Stunden pro Putzkraft (individuell)</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">Für Teilzeit, Vollzeit oder Vertretung separat festlegbar.</p>
           </div>
-          <div class="grid grid-cols-2 gap-2.5 items-end">
-            <div>
-              <label class="block text-[11px] font-bold text-slate-500 mb-1">Pro Tag (Std.)</label>
-              <input type="number" step="0.5" min="1" max="12" id="regDailyInput" value="${state.regularDailyHours}"
-                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold" />
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold text-slate-500 mb-1">Pro Monat (Std.)</label>
-              <input type="number" step="1" min="10" max="250" id="regMonthlyInput" value="${state.regularMonthlyHours}"
-                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold" />
-            </div>
+
+          <div class="space-y-2.5">
+            ${cleaners.map(c => {
+              const cfg = getWorkerRegularHours(c.id);
+              return `
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold text-slate-900">${c.name}</span>
+                    <input type="text" id="regLabel_${c.id}" value="${cfg.contractLabel}" placeholder="z. B. Teilzeit"
+                      class="w-28 bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-700" />
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Std. / Tag</label>
+                      <input type="number" step="0.5" min="0.5" max="12" id="regDaily_${c.id}" value="${cfg.dailyHours}"
+                        class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold" />
+                    </div>
+                    <div>
+                      <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Std. / Monat</label>
+                      <input type="number" step="1" min="5" max="260" id="regMonthly_${c.id}" value="${cfg.monthlyHours}"
+                        class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold" />
+                    </div>
+                  </div>
+                  <button type="button"
+                    onclick="saveIndividualWorkerHours('${c.id}', document.getElementById('regDaily_${c.id}').value, document.getElementById('regMonthly_${c.id}').value, document.getElementById('regLabel_${c.id}').value)"
+                    class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs cursor-pointer">
+                    Für ${c.name} speichern
+                  </button>
+                </div>
+              `;
+            }).join('')}
           </div>
-          <button type="button" onclick="updateRegularHours(document.getElementById('regDailyInput').value, document.getElementById('regMonthlyInput').value)"
-            class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs cursor-pointer">
-            Regelarbeitszeit speichern
-          </button>
         </section>
       `;
 
@@ -3077,7 +3260,7 @@
       return `
         ${inboxHtml}
         ${swapApprovalHtml}
-        ${regularHoursCard}
+        ${individualHoursCard}
 
         <section class="grid grid-cols-2 gap-2.5">
           <button type="button" onclick="openCreateModal()"
@@ -3165,6 +3348,7 @@
             ? `<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">${t('leadNoShiftsDay')}</div>`
             : dayShifts.map(s => {
                 const badge = getStatusBadge(s.status);
+                const cfg = getWorkerRegularHours(s.mitarbeiter_id);
                 return `
                   <article class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm space-y-2">
                     <div class="flex items-center justify-between gap-2">
@@ -3172,7 +3356,7 @@
                       ${badge.label ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}">${badge.label}</span>` : ''}
                     </div>
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-sm font-extrabold text-slate-900">${getWorkerName(s.mitarbeiter_id)}</span>
+                      <span class="text-sm font-extrabold text-slate-900">${getWorkerName(s.mitarbeiter_id)} <span class="text-[11px] font-bold text-slate-500">(${cfg.contractLabel}, ${formatHours(cfg.dailyHours)}h/T)</span></span>
                       <span class="text-xs font-bold text-slate-700">⏰ ${s.start} – ${s.ende}</span>
                     </div>
                   </article>
@@ -3201,6 +3385,148 @@
       return !subTabMyActive ? `${switcherHtml}${renderTeamPlanSection()}` : `${switcherHtml}${renderMyHoursCalendarSection()}`;
     }
 
+    function renderMyHoursCalendarSection() {
+      const workerId = state.currentWorkerId;
+      const workerName = getWorkerName(workerId);
+      const cfg = getWorkerRegularHours(workerId);
+      const [yStr, mStr] = state.calMonthKey.split('-');
+      const year = Number(yStr);
+      const monthIndex = Number(mStr) - 1;
+      const monthPrefix = `${state.calMonthKey}-`;
+
+      const myMonthShifts = (state.einsaetze || []).filter(e =>
+        e.mitarbeiter_id === workerId &&
+        e.datum.startsWith(monthPrefix) &&
+        e.status !== 'krank_gesucht' &&
+        e.status !== 'abgelehnt'
+      );
+
+      let doneHours = 0;
+      let upcomingHours = 0;
+      const hoursByDay = {};
+
+      myMonthShifts.forEach(s => {
+        const h = getShiftHours(s.start, s.ende);
+        hoursByDay[s.datum] = (hoursByDay[s.datum] || 0) + h;
+        if (s.datum <= REFERENCE_DATE) doneHours += h;
+        else upcomingHours += h;
+      });
+
+      const acceptedReductions = (state.overtimeReductionRequests || [])
+        .filter(r => r.workerId === workerId && r.status === 'accepted' && r.date.startsWith(monthPrefix))
+        .reduce((acc, r) => acc + (Number(r.hours) || 0), 0);
+
+      const totalPlannedMonthHours = Math.max(0, doneHours + upcomingHours - acceptedReductions);
+      const overtimeHours = Math.max(0, totalPlannedMonthHours - cfg.monthlyHours);
+
+      const firstDay = new Date(year, monthIndex, 1);
+      const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const cells = [];
+
+      for (let i = 0; i < startOffset; i++) {
+        cells.push(`<div class="min-h-[60px] rounded-xl bg-slate-50/60"></div>`);
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const isoDate = `${state.calMonthKey}-${String(day).padStart(2, '0')}`;
+        const dayH = hoursByDay[isoDate] || 0;
+        const holidayName = getHolidayName(isoDate);
+        const onVac = isWorkerOnVacation(workerId, isoDate);
+        const isSelected = state.selectedDay === isoDate;
+        const isOverDay = dayH > cfg.dailyHours;
+
+        let bgCls = 'bg-white border-slate-200/80';
+        if (onVac) bgCls = 'bg-teal-50 border-teal-300';
+        else if (holidayName) bgCls = 'bg-amber-50 border-amber-300';
+        else if (dayH > 0 && isoDate <= REFERENCE_DATE) bgCls = 'bg-emerald-50/80 border-emerald-200';
+        else if (dayH > 0) bgCls = 'bg-sky-50/80 border-sky-200';
+
+        cells.push(`
+          <button type="button" onclick="selectCalendarDay('${isoDate}')"
+            class="min-h-[60px] rounded-xl border p-1 text-left flex flex-col justify-between cursor-pointer ${
+              isSelected ? 'ring-2 ring-sky-500 ' : ''
+            }${bgCls}">
+            <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-800">
+              <span>${day}</span>
+              ${holidayName ? '<span>🎉</span>' : (onVac ? '<span>🌴</span>' : '')}
+            </div>
+            <div class="text-[10px] font-extrabold leading-tight ${
+              isOverDay ? 'text-amber-800' : (dayH > 0 ? 'text-slate-800' : 'text-slate-300')
+            }">
+              ${dayH > 0 ? `${formatHours(dayH)}h` : '–'}
+            </div>
+          </button>
+        `);
+      }
+
+      const activeDay = state.selectedDay || REFERENCE_DATE;
+      const activeHoliday = getHolidayName(activeDay);
+      const dayShifts = sortEinsaetze(
+        state.einsaetze.filter(e => e.mitarbeiter_id === workerId && e.datum === activeDay)
+      );
+
+      return `
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold text-slate-900">${workerName} · ${cfg.contractLabel}</h2>
+              <p class="text-[11px] text-slate-500">Regelsoll: ${formatHours(cfg.dailyHours)} Std./Tag · ${formatHours(cfg.monthlyHours)} Std./Monat</p>
+            </div>
+            <button type="button" onclick="openVacationModal()"
+              class="px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs shadow-xs cursor-pointer">
+              🌴 ${t('btnAddVacation')}
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
+              <div class="text-[10px] font-bold text-emerald-800 uppercase">${t('kpiDone')}</div>
+              <div class="text-sm font-extrabold text-emerald-950 mt-0.5">${formatHours(doneHours)} ${t('kpiHoursUnit')}</div>
+            </div>
+            <div class="bg-sky-50 border border-sky-200 rounded-xl p-2">
+              <div class="text-[10px] font-bold text-sky-800 uppercase">${t('kpiUpcoming')}</div>
+              <div class="text-sm font-extrabold text-sky-950 mt-0.5">${formatHours(upcomingHours)} ${t('kpiHoursUnit')}</div>
+            </div>
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-2">
+              <div class="text-[10px] font-bold text-amber-800 uppercase">${t('kpiOvertime')}</div>
+              <div class="text-sm font-extrabold text-amber-950 mt-0.5">${formatHours(overtimeHours)} ${t('kpiHoursUnit')}</div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <button type="button" onclick="shiftCalMonth(-1)" class="w-9 h-9 rounded-xl bg-slate-100 font-extrabold cursor-pointer">‹</button>
+            <h3 class="text-sm font-extrabold text-slate-900">${t('months')[monthIndex]} ${year}</h3>
+            <button type="button" onclick="shiftCalMonth(1)" class="w-9 h-9 rounded-xl bg-slate-100 font-extrabold cursor-pointer">›</button>
+          </div>
+
+          <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-400">
+            ${t('weekdays').map(w => `<div>${w}</div>`).join('')}
+          </div>
+          <div class="grid grid-cols-7 gap-1">${cells.join('')}</div>
+        </section>
+
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-800">
+            📌 ${t('selectedDayTitle')} (${formatDateLocalized(activeDay)})
+          </h3>
+          ${activeHoliday ? `<div class="text-xs font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5">🎉 Feiertag (NRW): ${activeHoliday}</div>` : ''}
+          ${dayShifts.length === 0
+            ? `<p class="text-xs text-slate-500 py-1">${t('noDayShifts', { name: workerName })}</p>`
+            : dayShifts.map(s => `
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-extrabold text-slate-900">${localizePool(s.standort)} · ${s.start}–${s.ende}</div>
+                    ${s.notiz ? `<div class="text-[11px] text-slate-500 mt-0.5">📝 ${s.notiz}</div>` : ''}
+                  </div>
+                  <span class="text-xs font-extrabold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full">${formatHours(getShiftHours(s.start, s.ende))}h</span>
+                </div>
+              `).join('')
+          }
+        </section>
+      `;
+    }
+
     function renderAdminTeamMonthCalendarView() {
       const [yStr, mStr] = state.calMonthKey.split('-');
       const year = Number(yStr);
@@ -3215,9 +3541,12 @@
         const isoDate = `${state.calMonthKey}-${String(day).padStart(2, '0')}`;
         const dayShifts = monthShifts.filter(s => s.datum === isoDate);
         const holidayName = getHolidayName(isoDate);
+        const isSelected = state.selectedDay === isoDate;
         cells.push(`
           <button type="button" onclick="selectCalendarDay('${isoDate}')"
             class="min-h-[68px] rounded-xl border p-1 text-left flex flex-col justify-start gap-0.5 cursor-pointer ${
+              isSelected ? 'ring-2 ring-amber-400 ' : ''
+            }${
               holidayName ? 'bg-amber-50 border-amber-300' : 'bg-white border-slate-200/80'
             }">
             <span class="text-[11px] font-extrabold text-slate-800">${day} ${holidayName ? '🎉' : ''}</span>
@@ -3227,6 +3556,22 @@
           </button>
         `);
       }
+
+      const activeDay = state.selectedDay || REFERENCE_DATE;
+      const activeHoliday = getHolidayName(activeDay);
+      const selectedDayShifts = sortEinsaetze(state.einsaetze.filter(e => e.datum === activeDay));
+      const dayVacations = (state.urlaube || []).filter(u => u.von <= activeDay && activeDay <= u.bis);
+      const dayPendingVacations = (state.urlaubAnfragen || []).filter(r => r.status === 'pending' && r.von <= activeDay && activeDay <= r.bis);
+      const dayOtr = (state.overtimeReductionRequests || []).filter(r => r.date === activeDay && r.status !== 'rejected');
+
+      const hasAnyEntry = Boolean(
+        activeHoliday ||
+        selectedDayShifts.length > 0 ||
+        dayVacations.length > 0 ||
+        dayPendingVacations.length > 0 ||
+        dayOtr.length > 0
+      );
+
       return `
         <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
           <div class="flex items-center justify-between">
@@ -3237,104 +3582,58 @@
           <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-400">${t('weekdays').map(w => `<div>${w}</div>`).join('')}</div>
           <div class="grid grid-cols-7 gap-1">${cells.join('')}</div>
         </section>
-      `;
-    }
 
-    function renderMyHoursCalendarSection() {
-      const workerId = state.currentWorkerId;
-      const workerName = getWorkerName(workerId);
-      const [yStr, mStr] = state.calMonthKey.split('-');
-      const year = Number(yStr);
-      const monthIndex = Number(mStr) - 1;
-      const regDaily = Number(state.regularDailyHours) || 8;
-
-      const monthShifts = state.einsaetze.filter(e =>
-        e.mitarbeiter_id === workerId && e.datum.startsWith(`${state.calMonthKey}-`)
-      );
-
-      const dailyHoursMap = {};
-      let doneHours = 0;
-      let upcomingHours = 0;
-      let overtimeHours = 0;
-
-      monthShifts.forEach(s => {
-        const hrs = getShiftHours(s.start, s.ende);
-        dailyHoursMap[s.datum] = (dailyHoursMap[s.datum] || 0) + hrs;
-        if (s.datum < REFERENCE_DATE) doneHours += hrs;
-        else upcomingHours += hrs;
-      });
-
-      Object.values(dailyHoursMap).forEach(dayTotal => {
-        if (dayTotal > regDaily) overtimeHours += (dayTotal - regDaily);
-      });
-
-      const firstDay = new Date(year, monthIndex, 1);
-      const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-      const startOffset = (firstDay.getDay() + 6) % 7;
-
-      const cells = [];
-      for (let i = 0; i < startOffset; i++) cells.push(`<div class="h-12 rounded-xl bg-slate-50/60"></div>`);
-      for (let day = 1; day <= daysInMonth; day++) {
-        const isoDate = `${state.calMonthKey}-${String(day).padStart(2, '0')}`;
-        const dayHrs = dailyHoursMap[isoDate] || 0;
-        const onVacation = isWorkerOnVacation(workerId, isoDate);
-        const holidayName = getHolidayName(isoDate);
-        const hasOvertime = dayHrs > regDaily;
-
-        let cellStyle = 'bg-slate-50 text-slate-700 border-slate-200/70';
-        if (onVacation) cellStyle = 'bg-teal-100 text-teal-950 border-teal-300 font-bold';
-        else if (holidayName) cellStyle = 'bg-amber-50 text-amber-950 border-amber-300 font-bold';
-        else if (dayHrs > 0) cellStyle = isoDate < REFERENCE_DATE ? 'bg-blue-900 text-white border-blue-950' : 'bg-sky-200/90 text-sky-950 border-sky-300 font-extrabold';
-        if (state.selectedDay === isoDate) cellStyle += ' ring-2 ring-amber-400';
-
-        cells.push(`
-          <button type="button" onclick="selectCalendarDay('${isoDate}')"
-            class="h-12 rounded-xl border ${cellStyle} flex flex-col items-center justify-center leading-tight cursor-pointer relative">
-            <span class="text-xs font-bold">${day}</span>
-            <span class="text-[9px] font-extrabold">${onVacation ? '🌴' : (holidayName ? '🎉' : (dayHrs > 0 ? formatHours(dayHrs) + 'h' : ''))}</span>
-            ${hasOvertime ? `<span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400"></span>` : ''}
-          </button>
-        `);
-      }
-
-      const activeDay = state.selectedDay || REFERENCE_DATE;
-      const activeHoliday = getHolidayName(activeDay);
-
-      return `
-        <section class="flex items-center justify-between gap-2">
-          <div class="text-[11px] font-bold text-slate-500">Regel: ${regDaily} Std./Tag · ${state.regularMonthlyHours} Std./Monat</div>
-          <button type="button" onclick="openVacationModal()"
-            class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm cursor-pointer">
-            🌴 ${t('btnAddVacation')}
-          </button>
-        </section>
-
-        <section class="grid grid-cols-3 gap-2">
-          <div class="rounded-2xl bg-blue-900 text-white p-3 shadow-sm">
-            <div class="text-[11px] font-bold text-blue-200 uppercase">${t('kpiDone')}</div>
-            <div class="text-lg font-extrabold mt-0.5">${formatHours(doneHours)} <span class="text-xs">${t('kpiHoursUnit')}</span></div>
-          </div>
-          <div class="rounded-2xl bg-sky-100 border border-sky-200 text-sky-950 p-3 shadow-sm">
-            <div class="text-[11px] font-bold text-sky-700 uppercase">${t('kpiUpcoming')}</div>
-            <div class="text-lg font-extrabold mt-0.5">${formatHours(upcomingHours)} <span class="text-xs">${t('kpiHoursUnit')}</span></div>
-          </div>
-          <div class="rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 p-3 shadow-sm">
-            <div class="text-[11px] font-bold text-amber-800 uppercase">${t('kpiOvertime')}</div>
-            <div class="text-lg font-extrabold mt-0.5">${formatHours(overtimeHours)} <span class="text-xs">${t('kpiHoursUnit')}</span></div>
-          </div>
-        </section>
-
-        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
           <div class="flex items-center justify-between">
-            <button type="button" onclick="shiftCalMonth(-1)" class="w-9 h-9 rounded-xl bg-slate-100 font-extrabold cursor-pointer">‹</button>
-            <h2 class="text-sm font-extrabold text-slate-900">${t('months')[monthIndex]} ${year} · ${workerName}</h2>
-            <button type="button" onclick="shiftCalMonth(1)" class="w-9 h-9 rounded-xl bg-slate-100 font-extrabold cursor-pointer">›</button>
+            <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-800">
+              📌 ${t('selectedDayTitle')} (${formatDateLocalized(activeDay)})
+            </h3>
+            <span class="text-xs font-extrabold text-sky-800 bg-sky-50 px-2.5 py-0.5 rounded-full">
+              ${selectedDayShifts.length} ${t('allShiftsTitle')}
+            </span>
           </div>
-          <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-400">${t('weekdays').map(w => `<div>${w}</div>`).join('')}</div>
-          <div class="grid grid-cols-7 gap-1">${cells.join('')}</div>
-        </section>
 
-        ${activeHoliday ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-950">🎉 Feiertag (NRW): ${activeHoliday}</div>` : ''}
+          ${activeHoliday
+            ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-950">🎉 Feiertag (NRW): ${activeHoliday}</div>`
+            : ''
+          }
+
+          ${dayVacations.map(u => `
+            <div class="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs font-bold text-teal-950">
+              ${t('vacationBadge')}: ${getWorkerName(u.mitarbeiter_id)} (${formatShortDate(u.von)} – ${formatShortDate(u.bis)})${u.notiz ? ` · ${u.notiz}` : ''}
+            </div>
+          `).join('')}
+
+          ${dayPendingVacations.map(r => `
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-950">
+              ⏳ ${t('vacationRequestLabel')}: ${getWorkerName(r.mitarbeiter_id)} (${formatShortDate(r.von)} – ${formatShortDate(r.bis)})${r.notiz ? ` · ${r.notiz}` : ''}
+            </div>
+          `).join('')}
+
+          ${dayOtr.map(otr => `
+            <div class="p-3 rounded-xl bg-violet-50 border border-violet-200 text-xs font-bold text-violet-950">
+              ⚖️ Überstundenabbau: ${getWorkerName(otr.workerId)} · -${formatHours(otr.hours)} Std. (${otr.status === 'accepted' ? 'Angenommen' : 'Angefragt'})${otr.note ? ` · ${otr.note}` : ''}
+            </div>
+          `).join('')}
+
+          ${selectedDayShifts.length > 0
+            ? `<div class="space-y-2">
+                ${selectedDayShifts.map(s => {
+                  const badge = getStatusBadge(s.status);
+                  return `
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                      <div>
+                        <div class="text-xs font-extrabold text-slate-900">${getWorkerName(s.mitarbeiter_id)} · ${localizePool(s.standort)} · ${s.start}–${s.ende}</div>
+                        ${s.notiz ? `<div class="text-[11px] text-slate-500 mt-0.5">📝 ${s.notiz}</div>` : ''}
+                      </div>
+                      ${badge.label ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}">${badge.label}</span>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>`
+            : (!hasAnyEntry ? `<p class="text-xs text-slate-500 py-1">${t('leadNoShiftsDay')}</p>` : '')
+          }
+        </section>
       `;
     }
 
