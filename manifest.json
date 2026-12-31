@@ -1,0 +1,19 @@
+{
+  "name": "Bäder-Team Plan",
+  "short_name": "Bäder Plan",
+  "description": "Schichtplan, Einspringen, Tausch, Urlaub & Stundenzettel für Freibad Rh, Freibad Wd und Hallenbad.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0284c7",
+  "theme_color": "#0284c7",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
