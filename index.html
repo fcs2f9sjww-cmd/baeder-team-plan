@@ -1172,6 +1172,9 @@
       realtimeChannel: null,
       online: navigator.onLine,
       supabaseConnected: true,
+      showOfflineBanner: false,
+      pushSubscribed: false,
+      messagesOpen: true,
       currentUser: null,
       activeView: 'overview', // cleaner: overview|calendar|vacation|timesheet; lead: daily|calendar|manage|timesheet
       drawerOpen: false,
@@ -1246,6 +1249,31 @@
       }, 280);
     }
 
+    const OFFLINE_BANNER_DELAY_MS = 6000;
+    let offlineBannerTimer = null;
+
+    function syncOfflineBannerState() {
+      const isOfflineNow = !navigator.onLine || !state.supabaseClient || (state.currentUser && !state.supabaseConnected);
+      if (!isOfflineNow) {
+        if (offlineBannerTimer) {
+          clearTimeout(offlineBannerTimer);
+          offlineBannerTimer = null;
+        }
+        state.showOfflineBanner = false;
+        updateOfflineBannerDOM();
+        return;
+      }
+      if (state.showOfflineBanner || offlineBannerTimer) return;
+      offlineBannerTimer = setTimeout(() => {
+        offlineBannerTimer = null;
+        const stillOffline = !navigator.onLine || !state.supabaseClient || (state.currentUser && !state.supabaseConnected);
+        if (stillOffline) {
+          state.showOfflineBanner = true;
+          updateOfflineBannerDOM();
+        }
+      }, OFFLINE_BANNER_DELAY_MS);
+    }
+
     function subscribeRealtime() {
       if (!state.supabaseClient) return;
       if (state.realtimeChannel) {
@@ -1266,7 +1294,7 @@
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             state.supabaseConnected = false;
           }
-          updateOfflineBannerDOM();
+          syncOfflineBannerState();
         });
       state.realtimeChannel = ch;
     }
@@ -1300,7 +1328,7 @@
         console.error('Supabase fetch error:', err);
         if (isNetworkError(err)) state.supabaseConnected = false;
       }
-      updateOfflineBannerDOM();
+      syncOfflineBannerState();
     }
 
     function guardWriteOnline() {
@@ -1330,7 +1358,7 @@
       } catch (err) {
         if (isNetworkError(err)) {
           state.supabaseConnected = false;
-          updateOfflineBannerDOM();
+          syncOfflineBannerState();
         }
         showToast(err.message || t('liveErrorAction'), 'error');
         return { error: err };
@@ -1347,7 +1375,7 @@
       } catch (err) {
         if (isNetworkError(err)) {
           state.supabaseConnected = false;
-          updateOfflineBannerDOM();
+          syncOfflineBannerState();
         }
         showToast(err.message || t('liveErrorAction'), 'error');
         return { error: err };
@@ -1364,7 +1392,7 @@
       } catch (err) {
         if (isNetworkError(err)) {
           state.supabaseConnected = false;
-          updateOfflineBannerDOM();
+          syncOfflineBannerState();
         }
         showToast(err.message || t('liveErrorAction'), 'error');
         return { error: err };
@@ -1408,6 +1436,61 @@
         outputArray[i] = rawData.charCodeAt(i);
       }
       return outputArray;
+    }
+
+    async function refreshPushSubscriptionState() {
+      try {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+          state.pushSubscribed = false;
+          return;
+        }
+        const reg = await navigator.serviceWorker.getRegistration('./sw.js') || await navigator.serviceWorker.getRegistration();
+        if (!reg) {
+          state.pushSubscribed = false;
+          return;
+        }
+        const sub = await reg.pushManager.getSubscription();
+        state.pushSubscribed = Boolean(sub);
+      } catch {
+        state.pushSubscribed = false;
+      }
+    }
+
+    async function disablePushNotifications() {
+      try {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+          state.pushSubscribed = false;
+          render();
+          return;
+        }
+        const reg = await navigator.serviceWorker.getRegistration('./sw.js') || await navigator.serviceWorker.getRegistration();
+        const sub = reg ? await reg.pushManager.getSubscription() : null;
+        if (sub) {
+          const endpoint = sub.endpoint;
+          await sub.unsubscribe().catch(() => {});
+          if (state.supabaseClient && state.currentUser && endpoint) {
+            await state.supabaseClient
+              .from('push_subscriptions')
+              .delete()
+              .eq('user_id', state.currentUser.id)
+              .eq('endpoint', endpoint);
+          }
+        }
+        state.pushSubscribed = false;
+        showToast('🔕 Push-Benachrichtigungen deaktiviert.', 'info');
+        render();
+      } catch (err) {
+        console.error('Push-Deaktivierung fehlgeschlagen:', err);
+        showToast('Push konnte nicht deaktiviert werden: ' + (err && err.message ? err.message : err), 'error');
+      }
+    }
+
+    async function togglePushNotifications() {
+      if (state.pushSubscribed) {
+        await disablePushNotifications();
+      } else {
+        await enablePushNotifications();
+      }
     }
 
     async function enablePushNotifications() {
@@ -1475,12 +1558,14 @@
 
         if (error) throw error;
 
+        state.pushSubscribed = true;
         showToast(
           alreadyActive
             ? '🔔 Push-Benachrichtigungen sind auf diesem Gerät bereits aktiv.'
             : '🔔 Push-Benachrichtigungen aktiviert!',
           'success'
         );
+        render();
       } catch (err) {
         console.error('Push-Aktivierung fehlgeschlagen:', err);
         showToast('Push konnte nicht aktiviert werden: ' + (err && err.message ? err.message : err), 'error');
@@ -1704,7 +1789,7 @@
     function getOfflineBannerHTML() {
       state.online = navigator.onLine;
       const isLiveOffline = !state.online || !state.supabaseClient || (state.currentUser && !state.supabaseConnected);
-      if (isLiveOffline) {
+      if (isLiveOffline && state.showOfflineBanner) {
         return `<div id="offlineBanner" class="no-print bg-rose-600 text-white text-xs sm:text-sm px-4 py-2.5 font-medium flex items-center gap-2 shadow-sm">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
           <span>${esc(t('offlineBanner'))}</span>
@@ -1873,7 +1958,7 @@
 
           <div class="border-t border-slate-200 p-3 space-y-2.5 bg-slate-50">
             <div class="flex gap-1">${langButtons}</div>
-            <button data-action="enable-push" class="w-full py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-pool-900 font-bold text-sm transition tap-target">🔔 Push aktivieren</button>
+            <button data-action="enable-push" class="w-full py-2.5 rounded-xl border font-bold text-sm transition tap-target ${state.pushSubscribed ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700' : 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-pool-900'}">${state.pushSubscribed ? '🔕 Push deaktivieren' : '🔔 Push aktivieren'}</button>
             <button data-action="logout" class="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-sm transition tap-target">${esc(t('signOut'))}</button>
           </div>
         </aside>
@@ -1920,7 +2005,7 @@
                 </button>`;
             }).join('')}
           </div>
-        </section>
+        </details>
       `;
     }
 
@@ -1933,16 +2018,19 @@
       const shown = msgs.slice(0, maxItems);
 
       return `
-        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden mb-4">
-          <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70">
-            <div class="flex items-center gap-2">
-              <svg class="w-4 h-4 text-pool-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-              <h2 class="text-sm font-extrabold text-pool-900">${esc(t('messagesTitle'))}</h2>
-              ${unread > 0 ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-500 text-white">${unread} ${esc(t('unread'))}</span>` : ''}
+        <details id="messagesPanel" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden mb-4" ${state.messagesOpen ? 'open' : ''}>
+          <summary class="px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/70 hover:bg-slate-100/80 cursor-pointer select-none">
+            <div class="flex items-center gap-2 min-w-0">
+              <svg class="w-4 h-4 text-pool-700 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+              <h2 class="text-sm font-extrabold text-pool-900 truncate">${esc(t('messagesTitle'))}</h2>
+              ${unread > 0 ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-500 text-white shrink-0">${unread} ${esc(t('unread'))}</span>` : ''}
             </div>
-            ${unread > 0 ? `<button data-action="mark-all-read" class="text-[11px] font-semibold text-pool-600 hover:underline">${esc(t('markAllRead'))}</button>` : ''}
-          </div>
-          <div class="divide-y divide-slate-100 max-h-80 overflow-y-auto thin-scroll">
+            <div class="flex items-center gap-2 shrink-0">
+              ${unread > 0 ? `<button type="button" data-action="mark-all-read" class="text-[11px] font-semibold text-pool-600 hover:underline">${esc(t('markAllRead'))}</button>` : ''}
+              <svg class="w-4 h-4 chevron-icon text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </summary>
+          <div class="border-t border-slate-100 divide-y divide-slate-100 max-h-80 overflow-y-auto thin-scroll">
             ${shown.length === 0 ? `<div class="p-4 text-xs text-slate-400 text-center">${esc(t('noMessages'))}</div>` : shown.map(m => {
               const unreadFlag = isUnread(m);
               const isActionable = m.status === 'pending' && m.to_user_id === state.currentUser.id && ['swap_request', 'approval_request', 'overtime_off_request'].includes(m.type);
@@ -1977,7 +2065,7 @@
                 </div>`;
             }).join('')}
           </div>
-        </section>
+        </details>
       `;
     }
 
@@ -2010,8 +2098,8 @@
         leftBar = 'border-l-amber-500';
         badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">${esc(t('approvalBadge'))}</span>`;
       } else if (isOtOff) {
-        leftBar = 'border-l-orange-400';
-        badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-900">${esc(t('statusOvertimeOff'))}</span>`;
+        leftBar = 'border-l-slate-400';
+        badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">${esc(t('statusOvertimeOff'))}</span>`;
       } else if (worked) {
         leftBar = 'border-l-blue-900';
         badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-900 text-white">${esc(t('statusCompleted'))}</span>`;
@@ -2023,20 +2111,20 @@
       const canRespondApproval = !isLead() && mine && isPending;
 
       return `
-        <article data-shift-card="${esc(shift.id)}" class="bg-white rounded-2xl border border-slate-200 border-l-4 ${leftBar} shadow-sm p-3.5 transition ${isToday && opts.highlightToday ? 'ring-2 ring-pool-500/40 bg-sky-50/30' : ''} ${animating ? 'animate-cover-away' : ''} ${pulsing ? 'animate-land-pulse' : ''}">
+        <article data-shift-card="${esc(shift.id)}" class="${isOtOff ? 'bg-slate-100/90 opacity-65' : 'bg-white'} rounded-2xl border border-slate-200 border-l-4 ${leftBar} shadow-sm p-3.5 transition ${isToday && opts.highlightToday && !isOtOff ? 'ring-2 ring-pool-500/40 bg-sky-50/30' : ''} ${animating ? 'animate-cover-away' : ''} ${pulsing ? 'animate-land-pulse' : ''}">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-xs font-extrabold text-pool-900">${esc(shift.location)}</span>
-                <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${esc(shift.team_slot)}</span>
+                <span class="text-xs font-extrabold ${isOtOff ? 'text-slate-500' : 'text-pool-900'}">${esc(shift.location)}</span>
+                <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded ${isOtOff ? 'bg-slate-200 text-slate-500' : 'bg-slate-100 text-slate-600'}">${esc(shift.team_slot)}</span>
                 ${badge}
                 ${shift.overtime_off_requested && !isOtOff ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-700 border border-orange-200">${esc(t('overtimeOffBadge'))}</span>` : ''}
                 ${hName ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">${esc(hName)}</span>` : isSun ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700">${esc(t('sundayLabel'))}</span>` : ''}
               </div>
-              <div class="mt-1 flex items-center gap-2 text-sm font-bold text-slate-900 flex-wrap">
+              <div class="mt-1 flex items-center gap-2 text-sm font-bold ${isOtOff ? 'text-slate-500' : 'text-slate-900'} flex-wrap">
                 <span>${esc(formatShortDate(shift.shift_date))}</span>
                 <span class="text-slate-300">·</span>
-                <span class="tabular-nums">${esc(shift.start_time)}–${esc(shift.end_time)}</span>
+                <span class="tabular-nums ${isOtOff ? 'line-through' : ''}">${esc(shift.start_time)}–${esc(shift.end_time)}</span>
                 <span class="text-xs font-semibold text-slate-500">(${formatHrs(hrs)} ${esc(t('hoursUnit'))})</span>
               </div>
               <div class="mt-1 text-xs text-slate-600">
@@ -2238,7 +2326,7 @@
             pillHtml += `<span class="block text-[9px] font-bold px-1 rounded cal-upcoming truncate">${formatHrs(dm.planned)}h</span>`;
           }
           if (dm.overtimeOff > 0) {
-            pillHtml += `<span class="block text-[9px] font-bold px-1 rounded bg-orange-100 text-orange-800 truncate">-${formatHrs(dm.overtimeOff)}h</span>`;
+            pillHtml += `<span class="block text-[9px] font-bold px-1 rounded bg-slate-200 text-slate-500 line-through truncate">-${formatHrs(dm.overtimeOff)}h</span>`;
           }
         } else if (isLead()) {
           const doneCount = dayShifts.filter(s => isShiftWorked(s)).length;
@@ -2403,7 +2491,7 @@
                 </div>`;
             }).join('')}
           </div>
-        </section>
+        </details>
       `;
     }
 
@@ -2694,7 +2782,7 @@
                 ${rows[0].shifts.length === 0 ? `<tr><td colspan="7" class="p-4 text-center text-slate-400">${esc(t('noShiftsThisDay'))}</td></tr>` : rows[0].shifts.map(s => {
                   const h = getHolidayName(s.shift_date);
                   const sun = isSunday(s.shift_date);
-                  return `<tr class="${(h || sun) ? 'bg-rose-50/60' : ''}">
+                  return `<tr class="${s.status === 'overtime_off' ? 'bg-slate-50 text-slate-400' : (h || sun) ? 'bg-rose-50/60' : ''}">
                     <td class="p-2.5 font-semibold whitespace-nowrap">${esc(formatShortDate(s.shift_date))}${h ? ` <span class="text-[10px] text-rose-700">(${esc(h)})</span>` : ''}</td>
                     <td class="p-2.5">${esc(s.location)}</td>
                     <td class="p-2.5">${esc(s.team_slot)}</td>
@@ -2985,6 +3073,7 @@
             await state.supabaseClient.auth.signOut().catch(() => {});
           }
           state.supabaseConnected = navigator.onLine;
+          state.pushSubscribed = false;
           state.currentUser = null;
           state.profiles = [];
           state.shifts = [];
@@ -2992,6 +3081,7 @@
           state.messages = [];
           state.auditLog = [];
           state.drawerOpen = false;
+          syncOfflineBannerState();
           render();
           break;
         }
@@ -3013,7 +3103,7 @@
           closeModal();
           break;
         case 'enable-push':
-          await enablePushNotifications();
+          await togglePushNotifications();
           break;
         case 'daily-shift-day': {
           const delta = Number(btn.dataset.delta);
@@ -3091,6 +3181,8 @@
           break;
         }
         case 'mark-all-read': {
+          e.stopPropagation();
+          e.preventDefault();
           const unread = getUserMessages().filter(isUnread);
           for (const m of unread) {
             const readBy = Array.from(new Set([...(m.read_by || []), state.currentUser.id]));
@@ -3465,6 +3557,7 @@
           state.currentUser = profile;
           state.activeView = profile.role === 'lead' ? 'daily' : 'overview';
           await fetchAllSupabaseData();
+          await refreshPushSubscriptionState();
           subscribeRealtime();
           render();
         } catch (err) {
@@ -3638,18 +3731,26 @@
         else if (state.drawerOpen) { state.drawerOpen = false; render(); }
       }
     });
+    // Zustand des auf-/zuklappbaren Nachrichten-Panels merken
+    document.addEventListener('toggle', (e) => {
+      if (e.target && e.target.id === 'messagesPanel') {
+        state.messagesOpen = e.target.open;
+      }
+    }, true);
+
     window.addEventListener('online', () => {
       state.online = true;
       if (state.supabaseClient) {
         state.supabaseConnected = true;
+        syncOfflineBannerState();
         fetchAllSupabaseData().then(() => { showToast(t('onlineAgain'), 'success'); render(); });
       } else {
-        updateOfflineBannerDOM();
+        syncOfflineBannerState();
       }
     });
     window.addEventListener('offline', () => {
       state.online = false;
-      updateOfflineBannerDOM();
+      syncOfflineBannerState();
     });
 
     // Service Worker registrieren (nur http/https, nicht file://)
@@ -3676,6 +3777,7 @@
               state.currentUser = profile;
               state.activeView = profile.role === 'lead' ? 'daily' : 'overview';
               await fetchAllSupabaseData();
+              await refreshPushSubscriptionState();
               subscribeRealtime();
             }
           }
