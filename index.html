@@ -3155,60 +3155,16 @@
         case 'ts-print':
           handleTimesheetPrint();
           break;
+        case 'ts-print-pdf':
+          await shareOrDownloadTimesheetPDF(false);
+          break;
+        case 'ts-print-download-pdf':
+          await shareOrDownloadTimesheetPDF(true);
+          break;
         case 'ts-print-native':
           closeModal();
           setTimeout(() => { try { window.print(); } catch {} }, 120);
           break;
-        case 'ts-print-open-doc': {
-          const htmlDoc = buildPrintableTimesheetHTML();
-          const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
-          const blobUrl = URL.createObjectURL(blob);
-          const win = window.open(blobUrl, '_blank');
-          if (!win) {
-            const a = document.createElement('a');
-            a.href = blobUrl;
-            a.target = '_blank';
-            a.rel = 'noopener';
-            a.click();
-          }
-          setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
-          break;
-        }
-        case 'ts-print-share': {
-          const htmlDoc = buildPrintableTimesheetHTML();
-          const filename = `stundenzettel-${state.tsYear}-${pad(state.tsMonth + 1)}.html`;
-          const file = new File([htmlDoc], filename, { type: 'text/html' });
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            try {
-              await navigator.share({ files: [file], title: `${t('timesheetTitle')} ${formatMonthTitle(state.tsYear, state.tsMonth)}` });
-              closeModal();
-              break;
-            } catch (err) {
-              if (err && err.name === 'AbortError') break;
-            }
-          }
-          if (navigator.share) {
-            try {
-              await navigator.share({
-                title: `${t('timesheetTitle')} ${formatMonthTitle(state.tsYear, state.tsMonth)}`,
-                text: buildTimesheetExportText('\t')
-              });
-              closeModal();
-              break;
-            } catch (err) {
-              if (err && err.name === 'AbortError') break;
-            }
-          }
-          const dlBlob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(dlBlob);
-          a.download = filename;
-          a.click();
-          URL.revokeObjectURL(a.href);
-          showToast('Druckdatei heruntergeladen.', 'success');
-          closeModal();
-          break;
-        }
         case 'ts-copy': {
           const text = buildTimesheetExportText('\t');
           await navigator.clipboard.writeText(text).catch(() => {});
@@ -3501,12 +3457,49 @@
     }
 
     function isMobileOrStandalone() {
-      const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
       const mobileUA = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
       return standalone || mobileUA;
     }
 
-    function buildPrintableTimesheetHTML() {
+    // WinAnsiEncoding für Umlaute/Sonderzeichen in PDF Type1 Helvetica
+    function pdfEncodeWinAnsi(input) {
+      const map = {
+        8364: 0x80, 8218: 0x82, 8222: 0x84, 8230: 0x85, 8216: 0x91,
+        8217: 0x92, 8220: 0x93, 8221: 0x94, 8226: 0x95, 8211: 0x96, 8212: 0x97
+      };
+      const out = [];
+      const s = String(input ?? '');
+      for (let i = 0; i < s.length; i++) {
+        let code = s.charCodeAt(i);
+        if (code >= 0x20 && code <= 0x7E) {
+          if (code === 0x28 || code === 0x29 || code === 0x5C) out.push(0x5C);
+          out.push(code);
+        } else if (code >= 0xA0 && code <= 0xFF) {
+          out.push(code);
+        } else if (map[code]) {
+          out.push(map[code]);
+        } else {
+          out.push(0x3F);
+        }
+      }
+      return out;
+    }
+
+    function pdfStrLit(text) {
+      const bytes = pdfEncodeWinAnsi(text);
+      let s = '(';
+      for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return s + ')';
+    }
+
+    function pdfClip(text, maxChars) {
+      const s = String(text ?? '');
+      return s.length > maxChars ? s.slice(0, Math.max(0, maxChars - 1)) + '.' : s;
+    }
+
+    // Reiner JS-A4-PDF-Generator (funktioniert offline & im iOS Home-Screen Share Sheet mit AirPrint)
+    function buildTimesheetPDFBytes() {
       const y = state.tsYear, m = state.tsMonth;
       const monthLabel = formatMonthTitle(y, m);
       const cleaners = getCleaners();
@@ -3523,91 +3516,226 @@
         vac: acc.vac + r.vacationDays
       }), { reg: 0, worked: 0, planned: 0, ot: 0, otOff: 0, holSun: 0, vac: 0 });
 
-      const summaryRows = rows.map(r => `
-        <tr>
-          <td><strong>${esc(r.profile ? r.profile.full_name : '—')}</strong></td>
-          <td class="num">${formatHrs(r.regularHrs)}</td>
-          <td class="num">${formatHrs(r.worked)}</td>
-          <td class="num">${formatHrs(r.planned)}</td>
-          <td class="num">${formatHrs(r.overtime)}</td>
-          <td class="num">${formatHrs(r.holidaySunHrs)}</td>
-          <td class="num">${formatHrs(r.overtimeOffHrs)}</td>
-          <td class="num">${r.vacationDays}</td>
-        </tr>`).join('') + (showAll ? `
-        <tr class="total">
-          <td>${esc(t('monthTotal'))}</td>
-          <td class="num">${formatHrs(totals.reg)}</td>
-          <td class="num">${formatHrs(totals.worked)}</td>
-          <td class="num">${formatHrs(totals.planned)}</td>
-          <td class="num">${formatHrs(totals.ot)}</td>
-          <td class="num">${formatHrs(totals.holSun)}</td>
-          <td class="num">${formatHrs(totals.otOff)}</td>
-          <td class="num">${totals.vac}</td>
-        </tr>` : '');
+      const W = 595, H = 842, M = 36;
+      const pages = [];
+      let cmds = [];
+      let cy = H - 44;
 
-      const detailSection = (!showAll && rows[0]) ? `
-        <h2>Einzelschichten</h2>
-        <table>
-          <thead><tr>
-            <th>${esc(t('date'))}</th><th>${esc(t('location'))}</th><th>${esc(t('teamSlot'))}</th>
-            <th>${esc(t('startTime'))}–${esc(t('endTime'))}</th><th class="num">${esc(t('hoursUnit'))}</th>
-            <th>Status</th><th>${esc(t('noteLabel'))}</th>
-          </tr></thead>
-          <tbody>
-            ${rows[0].shifts.length === 0 ? `<tr><td colspan="7">${esc(t('noShiftsThisDay'))}</td></tr>` : rows[0].shifts.map(s => {
-              const h = getHolidayName(s.shift_date);
-              const sun = isSunday(s.shift_date);
-              const cls = s.status === 'overtime_off' ? 'muted' : (h || sun) ? 'hol' : '';
-              return `<tr class="${cls}">
-                <td>${esc(formatShortDate(s.shift_date))}${h ? ` (${esc(h)})` : ''}</td>
-                <td>${esc(s.location)}</td><td>${esc(s.team_slot)}</td>
-                <td>${esc(s.start_time)}–${esc(s.end_time)}</td>
-                <td class="num">${formatHrs(shiftHours(s))}</td>
-                <td>${esc(s.status === 'overtime_off' ? t('statusOvertimeOff') : s.status === 'krank_gesucht' ? t('statusSick') : isShiftWorked(s) ? t('statusCompleted') : t('statusAssigned'))}</td>
-                <td>${esc(s.note || '')}</td>
-              </tr>`;
-            }).join('')}
-          </tbody>
-        </table>` : '';
+      const pushPage = () => {
+        if (cmds.length) pages.push(cmds.join('\n'));
+        cmds = [];
+        cy = H - 44;
+      };
+      const ensureSpace = (needed) => {
+        if (cy - needed < 56) pushPage();
+      };
+      const rect = (x, yy, w, h, fill, stroke) => {
+        if (fill) cmds.push(`${fill[0]} ${fill[1]} ${fill[2]} rg ${x} ${yy} ${w} ${h} re f`);
+        if (stroke) cmds.push(`${stroke[0]} ${stroke[1]} ${stroke[2]} RG 0.5 w ${x} ${yy} ${w} ${h} re S`);
+      };
+      const txt = (x, yy, str, bold = false, size = 8.5, rgb = [0.06, 0.09, 0.16]) => {
+        cmds.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${rgb[0]} ${rgb[1]} ${rgb[2]} rg 1 0 0 1 ${x.toFixed(1)} ${yy.toFixed(1)} Tm ${pdfStrLit(str)} Tj ET`);
+      };
+      const line = (x1, y1, x2, y2, rgb = [0.2, 0.25, 0.33], w = 0.7) => {
+        cmds.push(`${rgb[0]} ${rgb[1]} ${rgb[2]} RG ${w} w ${x1} ${y1} m ${x2} ${y2} l S`);
+      };
 
-      return `\x3C!DOCTYPE html>\x3Chtml lang="${esc(state.lang)}">\x3Chead>\x3Cmeta charset="UTF-8" />
-        \x3Cmeta name="viewport" content="width=device-width, initial-scale=1.0" />
-        \x3Ctitle>${esc(t('timesheetTitle'))} - ${esc(monthLabel)}\x3C/title>
-        \x3Cstyle>
-          body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; margin: 16px; color: #0f172a; }
-          .bar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-          .btn { background: #0f2d4a; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 700; font-size: 14px; }
-          h1 { margin: 0 0 4px; font-size: 20px; } h2 { margin: 20px 0 8px; font-size: 15px; }
-          .sub { color: #475569; font-size: 13px; margin-bottom: 14px; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 16px; }
-          th, td { border: 1px solid #94a3b8; padding: 6px 8px; text-align: left; }
-          th { background: #f1f5f9; }
-          .num { text-align: right; font-variant-numeric: tabular-nums; }
-          .total td { background: #e2e8f0; font-weight: 700; }
-          .hol td { background: #fff1f2; }
-          .muted td { color: #94a3b8; background: #f8fafc; }
-          .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 48px; font-size: 12px; }
-          .sig div { border-top: 1px solid #334155; padding-top: 6px; }
-          @media print { .no-print { display: none !important; } body { margin: 0; } }
-        \x3C/style>\x3C/head>\x3Cbody>
-        <div class="bar no-print">
-          <button class="btn" onclick="window.print()">🖨️ ${esc(t('printBtn'))} / PDF</button>
-          <button class="btn" style="background:#64748b" onclick="window.close()">${esc(t('close'))}</button>
-        </div>
-        <h1>${esc(t('appName'))} (${esc(t('appSubtitle'))}) — ${esc(t('timesheetTitle'))}</h1>
-        <div class="sub">${esc(monthLabel)} · ${showAll ? esc(t('exportAll')) : esc(getProfileName(targetId))}</div>
-        <table>
-          <thead><tr>
-            <th>${esc(t('person'))}</th><th class="num">${esc(t('hoursRegular'))}</th>
-            <th class="num">${esc(t('hoursDone'))}</th><th class="num">${esc(t('hoursPlanned'))}</th>
-            <th class="num">${esc(t('hoursOvertime'))}</th><th class="num">${esc(t('hoursHolidaySun'))}</th>
-            <th class="num">${esc(t('hoursOvertimeOff'))}</th><th class="num">${esc(t('vacationDaysLabel'))}</th>
-          </tr></thead>
-          <tbody>${summaryRows}</tbody>
-        </table>
-        ${detailSection}
-        <div class="sig"><div>${esc(t('signatureEmployee'))}</div><div>${esc(t('signatureLead'))}</div></div>
-      \x3C/body>\x3C/html>`;
+      // Kopfbereich
+      rect(M, cy - 28, W - 2 * M, 40, [0.06, 0.18, 0.29], null);
+      txt(M + 12, cy - 4, 'Bäder-Team Plan (Rheda-Wiedenbrück)', true, 13, [1, 1, 1]);
+      txt(M + 12, cy - 19, `Monats-Stundenzettel  ·  ${monthLabel}  ·  ${showAll ? 'Gesamtübersicht' : getProfileName(targetId)}`, false, 9, [0.85, 0.94, 1]);
+      cy -= 48;
+
+      // Zusammenfassungstabelle
+      const sCols = [
+        { label: 'Person', w: 145, max: 26 },
+        { label: 'Soll', w: 48, max: 7 },
+        { label: 'Geleistet', w: 58, max: 8 },
+        { label: 'Geplant', w: 55, max: 8 },
+        { label: 'Überstd.', w: 55, max: 8 },
+        { label: 'So./FT', w: 52, max: 8 },
+        { label: 'Ü-Abbau', w: 55, max: 8 },
+        { label: 'Urlaub', w: 55, max: 6 }
+      ];
+      const drawRow = (cols, vals, opts = {}) => {
+        const rh = 19;
+        ensureSpace(rh + 4);
+        let cx = M;
+        for (let i = 0; i < cols.length; i++) {
+          rect(cx, cy - rh, cols[i].w, rh, opts.fill || null, [0.58, 0.64, 0.72]);
+          const tx = cx + 4;
+          const val = pdfClip(vals[i], cols[i].max);
+          txt(tx, cy - 13, val, !!opts.bold, opts.size || 8, opts.color || [0.06, 0.09, 0.16]);
+          cx += cols[i].w;
+        }
+        cy -= rh;
+      };
+
+      drawRow(sCols, sCols.map(c => c.label), { fill: [0.91, 0.95, 0.99], bold: true, size: 7.5 });
+      for (const r of rows) {
+        drawRow(sCols, [
+          r.profile ? r.profile.full_name : '-',
+          formatHrs(r.regularHrs),
+          formatHrs(r.worked),
+          formatHrs(r.planned),
+          formatHrs(r.overtime),
+          formatHrs(r.holidaySunHrs),
+          formatHrs(r.overtimeOffHrs),
+          String(r.vacationDays)
+        ]);
+      }
+      if (showAll) {
+        drawRow(sCols, [
+          'Monatssumme',
+          formatHrs(totals.reg),
+          formatHrs(totals.worked),
+          formatHrs(totals.planned),
+          formatHrs(totals.ot),
+          formatHrs(totals.holSun),
+          formatHrs(totals.otOff),
+          String(totals.vac)
+        ], { fill: [0.89, 0.91, 0.94], bold: true });
+      }
+
+      // Einzelschichten (bei Einzelperson)
+      if (!showAll && rows[0]) {
+        cy -= 18;
+        ensureSpace(46);
+        txt(M, cy, 'Einzelschichten', true, 11, [0.06, 0.18, 0.29]);
+        cy -= 8;
+
+        const dCols = [
+          { label: 'Datum', w: 96, max: 18 },
+          { label: 'Ort', w: 72, max: 13 },
+          { label: 'Slot', w: 66, max: 12 },
+          { label: 'Zeit', w: 70, max: 13 },
+          { label: 'Std.', w: 38, max: 6 },
+          { label: 'Status', w: 80, max: 15 },
+          { label: 'Hinweis', w: 101, max: 20 }
+        ];
+        drawRow(dCols, dCols.map(c => c.label), { fill: [0.91, 0.95, 0.99], bold: true, size: 7.5 });
+
+        if (rows[0].shifts.length === 0) {
+          drawRow([{ w: W - 2 * M, max: 60 }], ['Keine Schichten in diesem Monat.'], { color: [0.45, 0.5, 0.58] });
+        } else {
+          for (const s of rows[0].shifts) {
+            const h = getHolidayName(s.shift_date);
+            const sun = isSunday(s.shift_date);
+            const isOtOff = s.status === 'overtime_off';
+            const fill = isOtOff ? [0.96, 0.97, 0.98] : (h || sun) ? [1, 0.95, 0.95] : null;
+            const color = isOtOff ? [0.55, 0.6, 0.66] : [0.06, 0.09, 0.16];
+            const stText = isOtOff ? 'Überst.-Abbau' : s.status === 'krank_gesucht' ? 'Ersatz ges.' : isShiftWorked(s) ? 'Geleistet' : 'Zugewiesen';
+            drawRow(dCols, [
+              formatShortDate(s.shift_date) + (h ? ' (FT)' : ''),
+              s.location,
+              s.team_slot,
+              `${s.start_time}-${s.end_time}`,
+              formatHrs(shiftHours(s)),
+              stText,
+              s.note || ''
+            ], { fill, color, size: 7.5 });
+          }
+        }
+      }
+
+      // Unterschriften
+      cy -= 44;
+      ensureSpace(34);
+      line(M, cy, M + 210, cy);
+      line(W - M - 210, cy, W - M, cy);
+      txt(M, cy - 12, 'Unterschrift Mitarbeitende/r', false, 8, [0.25, 0.3, 0.38]);
+      txt(W - M - 210, cy - 12, 'Unterschrift Schichtleitung', false, 8, [0.25, 0.3, 0.38]);
+
+      pushPage();
+
+      // PDF-Binärstruktur zusammensetzen (Objekte + exakte Byte-Offsets in xref)
+      const chunks = [];
+      const offsets = [0];
+      let byteLen = 0;
+      const writeAscii = (str) => {
+        const arr = new Uint8Array(str.length);
+        for (let i = 0; i < str.length; i++) arr[i] = str.charCodeAt(i) & 0xFF;
+        chunks.push(arr);
+        byteLen += arr.length;
+      };
+      const addObj = (id, body) => {
+        offsets[id] = byteLen;
+        writeAscii(`${id} 0 obj\n${body}\nendobj\n`);
+      };
+
+      writeAscii('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+
+      // 1: Catalog, 2: Pages, 3: Helvetica, 4: Helvetica-Bold
+      const pageObjIds = [];
+      const contentObjIds = [];
+      let nextId = 5;
+      for (let i = 0; i < pages.length; i++) {
+        pageObjIds.push(nextId++);
+        contentObjIds.push(nextId++);
+      }
+
+      addObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+      addObj(2, `<< /Type /Pages /Kids [${pageObjIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+      addObj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+      addObj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+
+      for (let i = 0; i < pages.length; i++) {
+        const pId = pageObjIds[i];
+        const cId = contentObjIds[i];
+        const stream = pages[i];
+        addObj(pId, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cId} 0 R >>`);
+        addObj(cId, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+      }
+
+      const xrefOffset = byteLen;
+      const totalObjs = nextId;
+      let xref = `xref\n0 ${totalObjs}\n0000000000 65535 f \n`;
+      for (let id = 1; id < totalObjs; id++) {
+        xref += String(offsets[id]).padStart(10, '0') + ' 00000 n \n';
+      }
+      xref += `trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+      writeAscii(xref);
+
+      const finalBytes = new Uint8Array(byteLen);
+      let pos = 0;
+      for (const ch of chunks) {
+        finalBytes.set(ch, pos);
+        pos += ch.length;
+      }
+      return finalBytes;
+    }
+
+    async function shareOrDownloadTimesheetPDF(forceDownload = false) {
+      const pdfBytes = buildTimesheetPDFBytes();
+      const filename = `stundenzettel-${state.tsYear}-${pad(state.tsMonth + 1)}.pdf`;
+      const pdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
+      const pdfFile = new File([pdfBlob], filename, { type: 'application/pdf' });
+
+      if (!forceDownload && navigator.share) {
+        try {
+          if (!navigator.canShare || navigator.canShare({ files: [pdfFile] })) {
+            await navigator.share({
+              files: [pdfFile],
+              title: `${t('timesheetTitle')} ${formatMonthTitle(state.tsYear, state.tsMonth)}`
+            });
+            closeModal();
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      const url = URL.createObjectURL(pdfBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      showToast('PDF erstellt und gespeichert.', 'success');
+      closeModal();
     }
 
     function handleTimesheetPrint() {
@@ -3615,20 +3743,8 @@
         window.print();
         return;
       }
-      openModal(`
-        <div class="flex items-center justify-between mb-2">
-          <h3 class="text-lg font-extrabold text-pool-900">🖨️ ${esc(t('printBtn'))} / PDF</h3>
-          <button data-action="close-modal" class="text-2xl leading-none text-slate-400">×</button>
-        </div>
-        <p class="text-xs text-slate-600 mb-4 leading-relaxed">
-          In Smartphone-Apps (besonders auf dem iPhone über „Zum Home-Bildschirm“) wird direktes Drucken oft blockiert. Wähle einfach eine der Optionen:
-        </p>
-        <div class="space-y-2.5">
-          <button data-action="ts-print-share" class="w-full py-3 rounded-xl bg-pool-900 hover:bg-pool-800 text-white font-bold text-sm tap-target">📤 Teilen / Drucken / Als Datei sichern</button>
-          <button data-action="ts-print-open-doc" class="w-full py-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-pool-900 font-bold text-sm tap-target">📄 Druckansicht im Browser öffnen</button>
-          <button data-action="ts-print-native" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs tap-target">🖨️ Direkt drucken versuchen</button>
-        </div>
-      `);
+      // Auf iPhone / Home-Screen-App direkt echtes PDF ins Share-Sheet (dort gibt es „Drucken“ / AirPrint!)
+      shareOrDownloadTimesheetPDF(false);
     }
 
     function buildTimesheetExportText(sep = '\t') {
