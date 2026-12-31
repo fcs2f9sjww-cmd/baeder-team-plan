@@ -3153,8 +3153,62 @@
           break;
         }
         case 'ts-print':
-          window.print();
+          handleTimesheetPrint();
           break;
+        case 'ts-print-native':
+          closeModal();
+          setTimeout(() => { try { window.print(); } catch {} }, 120);
+          break;
+        case 'ts-print-open-doc': {
+          const htmlDoc = buildPrintableTimesheetHTML();
+          const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+          const blobUrl = URL.createObjectURL(blob);
+          const win = window.open(blobUrl, '_blank');
+          if (!win) {
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.click();
+          }
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+          break;
+        }
+        case 'ts-print-share': {
+          const htmlDoc = buildPrintableTimesheetHTML();
+          const filename = `stundenzettel-${state.tsYear}-${pad(state.tsMonth + 1)}.html`;
+          const file = new File([htmlDoc], filename, { type: 'text/html' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+              await navigator.share({ files: [file], title: `${t('timesheetTitle')} ${formatMonthTitle(state.tsYear, state.tsMonth)}` });
+              closeModal();
+              break;
+            } catch (err) {
+              if (err && err.name === 'AbortError') break;
+            }
+          }
+          if (navigator.share) {
+            try {
+              await navigator.share({
+                title: `${t('timesheetTitle')} ${formatMonthTitle(state.tsYear, state.tsMonth)}`,
+                text: buildTimesheetExportText('\t')
+              });
+              closeModal();
+              break;
+            } catch (err) {
+              if (err && err.name === 'AbortError') break;
+            }
+          }
+          const dlBlob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(dlBlob);
+          a.download = filename;
+          a.click();
+          URL.revokeObjectURL(a.href);
+          showToast('Druckdatei heruntergeladen.', 'success');
+          closeModal();
+          break;
+        }
         case 'ts-copy': {
           const text = buildTimesheetExportText('\t');
           await navigator.clipboard.writeText(text).catch(() => {});
@@ -3444,6 +3498,137 @@
       });
       await logAudit('overtime_off', `Überstundenabbau für ${getProfileName(shift.assigned_user_id)} am ${formatShortDate(shift.shift_date)} (${shift.location}) angefragt.`);
       showToast(t('overtimeOffSent'), 'success');
+    }
+
+    function isMobileOrStandalone() {
+      const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const mobileUA = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      return standalone || mobileUA;
+    }
+
+    function buildPrintableTimesheetHTML() {
+      const y = state.tsYear, m = state.tsMonth;
+      const monthLabel = formatMonthTitle(y, m);
+      const cleaners = getCleaners();
+      const targetId = isLead() ? state.tsPersonId : state.currentUser.id;
+      const showAll = isLead() && targetId === 'all';
+      const rows = (showAll ? cleaners : cleaners.filter(c => c.id === targetId)).map(c => getUserMonthStats(c.id, y, m));
+      const totals = rows.reduce((acc, r) => ({
+        reg: acc.reg + r.regularHrs,
+        worked: acc.worked + r.worked,
+        planned: acc.planned + r.planned,
+        ot: acc.ot + r.overtime,
+        otOff: acc.otOff + r.overtimeOffHrs,
+        holSun: acc.holSun + r.holidaySunHrs,
+        vac: acc.vac + r.vacationDays
+      }), { reg: 0, worked: 0, planned: 0, ot: 0, otOff: 0, holSun: 0, vac: 0 });
+
+      const summaryRows = rows.map(r => `
+        <tr>
+          <td><strong>${esc(r.profile ? r.profile.full_name : '—')}</strong></td>
+          <td class="num">${formatHrs(r.regularHrs)}</td>
+          <td class="num">${formatHrs(r.worked)}</td>
+          <td class="num">${formatHrs(r.planned)}</td>
+          <td class="num">${formatHrs(r.overtime)}</td>
+          <td class="num">${formatHrs(r.holidaySunHrs)}</td>
+          <td class="num">${formatHrs(r.overtimeOffHrs)}</td>
+          <td class="num">${r.vacationDays}</td>
+        </tr>`).join('') + (showAll ? `
+        <tr class="total">
+          <td>${esc(t('monthTotal'))}</td>
+          <td class="num">${formatHrs(totals.reg)}</td>
+          <td class="num">${formatHrs(totals.worked)}</td>
+          <td class="num">${formatHrs(totals.planned)}</td>
+          <td class="num">${formatHrs(totals.ot)}</td>
+          <td class="num">${formatHrs(totals.holSun)}</td>
+          <td class="num">${formatHrs(totals.otOff)}</td>
+          <td class="num">${totals.vac}</td>
+        </tr>` : '');
+
+      const detailSection = (!showAll && rows[0]) ? `
+        <h2>Einzelschichten</h2>
+        <table>
+          <thead><tr>
+            <th>${esc(t('date'))}</th><th>${esc(t('location'))}</th><th>${esc(t('teamSlot'))}</th>
+            <th>${esc(t('startTime'))}–${esc(t('endTime'))}</th><th class="num">${esc(t('hoursUnit'))}</th>
+            <th>Status</th><th>${esc(t('noteLabel'))}</th>
+          </tr></thead>
+          <tbody>
+            ${rows[0].shifts.length === 0 ? `<tr><td colspan="7">${esc(t('noShiftsThisDay'))}</td></tr>` : rows[0].shifts.map(s => {
+              const h = getHolidayName(s.shift_date);
+              const sun = isSunday(s.shift_date);
+              const cls = s.status === 'overtime_off' ? 'muted' : (h || sun) ? 'hol' : '';
+              return `<tr class="${cls}">
+                <td>${esc(formatShortDate(s.shift_date))}${h ? ` (${esc(h)})` : ''}</td>
+                <td>${esc(s.location)}</td><td>${esc(s.team_slot)}</td>
+                <td>${esc(s.start_time)}–${esc(s.end_time)}</td>
+                <td class="num">${formatHrs(shiftHours(s))}</td>
+                <td>${esc(s.status === 'overtime_off' ? t('statusOvertimeOff') : s.status === 'krank_gesucht' ? t('statusSick') : isShiftWorked(s) ? t('statusCompleted') : t('statusAssigned'))}</td>
+                <td>${esc(s.note || '')}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>` : '';
+
+      return `\x3C!DOCTYPE html>\x3Chtml lang="${esc(state.lang)}">\x3Chead>\x3Cmeta charset="UTF-8" />
+        \x3Cmeta name="viewport" content="width=device-width, initial-scale=1.0" />
+        \x3Ctitle>${esc(t('timesheetTitle'))} - ${esc(monthLabel)}\x3C/title>
+        \x3Cstyle>
+          body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; margin: 16px; color: #0f172a; }
+          .bar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+          .btn { background: #0f2d4a; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 700; font-size: 14px; }
+          h1 { margin: 0 0 4px; font-size: 20px; } h2 { margin: 20px 0 8px; font-size: 15px; }
+          .sub { color: #475569; font-size: 13px; margin-bottom: 14px; }
+          table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 16px; }
+          th, td { border: 1px solid #94a3b8; padding: 6px 8px; text-align: left; }
+          th { background: #f1f5f9; }
+          .num { text-align: right; font-variant-numeric: tabular-nums; }
+          .total td { background: #e2e8f0; font-weight: 700; }
+          .hol td { background: #fff1f2; }
+          .muted td { color: #94a3b8; background: #f8fafc; }
+          .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 48px; font-size: 12px; }
+          .sig div { border-top: 1px solid #334155; padding-top: 6px; }
+          @media print { .no-print { display: none !important; } body { margin: 0; } }
+        \x3C/style>\x3C/head>\x3Cbody>
+        <div class="bar no-print">
+          <button class="btn" onclick="window.print()">🖨️ ${esc(t('printBtn'))} / PDF</button>
+          <button class="btn" style="background:#64748b" onclick="window.close()">${esc(t('close'))}</button>
+        </div>
+        <h1>${esc(t('appName'))} (${esc(t('appSubtitle'))}) — ${esc(t('timesheetTitle'))}</h1>
+        <div class="sub">${esc(monthLabel)} · ${showAll ? esc(t('exportAll')) : esc(getProfileName(targetId))}</div>
+        <table>
+          <thead><tr>
+            <th>${esc(t('person'))}</th><th class="num">${esc(t('hoursRegular'))}</th>
+            <th class="num">${esc(t('hoursDone'))}</th><th class="num">${esc(t('hoursPlanned'))}</th>
+            <th class="num">${esc(t('hoursOvertime'))}</th><th class="num">${esc(t('hoursHolidaySun'))}</th>
+            <th class="num">${esc(t('hoursOvertimeOff'))}</th><th class="num">${esc(t('vacationDaysLabel'))}</th>
+          </tr></thead>
+          <tbody>${summaryRows}</tbody>
+        </table>
+        ${detailSection}
+        <div class="sig"><div>${esc(t('signatureEmployee'))}</div><div>${esc(t('signatureLead'))}</div></div>
+      \x3C/body>\x3C/html>`;
+    }
+
+    function handleTimesheetPrint() {
+      if (!isMobileOrStandalone()) {
+        window.print();
+        return;
+      }
+      openModal(`
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-lg font-extrabold text-pool-900">🖨️ ${esc(t('printBtn'))} / PDF</h3>
+          <button data-action="close-modal" class="text-2xl leading-none text-slate-400">×</button>
+        </div>
+        <p class="text-xs text-slate-600 mb-4 leading-relaxed">
+          In Smartphone-Apps (besonders auf dem iPhone über „Zum Home-Bildschirm“) wird direktes Drucken oft blockiert. Wähle einfach eine der Optionen:
+        </p>
+        <div class="space-y-2.5">
+          <button data-action="ts-print-share" class="w-full py-3 rounded-xl bg-pool-900 hover:bg-pool-800 text-white font-bold text-sm tap-target">📤 Teilen / Drucken / Als Datei sichern</button>
+          <button data-action="ts-print-open-doc" class="w-full py-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-pool-900 font-bold text-sm tap-target">📄 Druckansicht im Browser öffnen</button>
+          <button data-action="ts-print-native" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs tap-target">🖨️ Direkt drucken versuchen</button>
+        </div>
+      `);
     }
 
     function buildTimesheetExportText(sep = '\t') {
