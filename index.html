@@ -3348,16 +3348,8 @@
           if (!s || !u) return;
           const res = await dbUpdate('shifts', s.id, { assigned_user_id: u.id, status: 'assigned', requires_approval: false });
           if (res.error) return;
-          await dbInsert('messages', {
-            type: 'info',
-            from_user_id: state.currentUser.id,
-            to_user_id: u.id,
-            shift_id: s.id,
-            title: 'Neue Schicht eingeteilt',
-            body: `Du wurdest für ${formatShortDate(s.shift_date)} (${s.location}, ${s.start_time}–${s.end_time}) eingeteilt.`,
-            status: 'info',
-            read_by: []
-          });
+          // Push wird zentral über den shifts-Webhook gesteuert:
+          // > 1 Std. vorher erst durch den 1-Std.-Reminder, <= 1 Std. vorher sofort.
           await logAudit('shift_assigned', `${u.full_name} direkt als Ersatz für ${formatShortDate(s.shift_date)} (${s.location}, ${s.start_time}–${s.end_time}) eingeteilt.`);
           closeModal();
           showToast(t('shiftSaved'), 'success');
