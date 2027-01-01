@@ -3260,6 +3260,20 @@
       return null;
     }
 
+    // Exakter Montag (lokale Zeit) einer ISO-8601-Kalenderwoche (null, falls KW 53 in dem Jahr nicht existiert)
+    function getMondayFromISOWeek(isoYear, isoWeek) {
+      const jan4 = new Date(Date.UTC(isoYear, 0, 4));
+      const dow = jan4.getUTCDay() || 7; // Mo=1..So=7
+      const w1Mon = new Date(jan4.getTime());
+      w1Mon.setUTCDate(jan4.getUTCDate() - (dow - 1));
+      const target = new Date(w1Mon.getTime());
+      target.setUTCDate(w1Mon.getUTCDate() + (isoWeek - 1) * 7);
+      const local = new Date(target.getUTCFullYear(), target.getUTCMonth(), target.getUTCDate());
+      const check = getISOWeekInfo(local);
+      if (check.isoYear !== isoYear || check.isoWeek !== isoWeek) return null;
+      return local;
+    }
+
     // Bestimmt für einen Block & eine KW die Dienstplan-Nr. (1..5) + ob direkt aus KW-Plan oder fortgerechnet
     function resolveBlockWeekInfo(block, isoWeek, isRot, monday, anchorMonday, anchorW) {
       const rows = Array.isArray(block.rows) ? block.rows : [];
@@ -3277,16 +3291,30 @@
         if (rotWeek) return { matchedRow, rotWeek, extrapolated: false };
       }
 
-      // 2) Fallback: 5-Wochen-Takt ab einer bekannten Anker-KW dieses Blocks fortschreiben
+      // 2) Exakter 5-Wochen-Takt (1→2→3→4→5→1→…) über reale Kalenderwochen ab nächstgelegener Anker-KW
+      // (funktioniert korrekt über 52- und 53-Wochen-Jahreswechsel wie 2026→2027!)
+      const { isoYear } = getISOWeekInfo(monday);
+      let bestAnchor = null;
       for (const r of rows) {
         const nr = detectRotationWeekNumber(r, false, block.block_index);
-        if (nr && Array.isArray(r.calendar_weeks) && r.calendar_weeks.length > 0) {
-          const anchorKW = Number(r.calendar_weeks[0]);
-          if (!isNaN(anchorKW)) {
-            const rotWeek = ((isoWeek - anchorKW + (nr - 1)) % 5 + 5) % 5 + 1;
-            return { matchedRow: null, rotWeek, extrapolated: true };
+        if (!nr || !Array.isArray(r.calendar_weeks)) continue;
+        for (const rawKw of r.calendar_weeks) {
+          const kw = Number(rawKw);
+          if (!(kw >= 1 && kw <= 53)) continue;
+          for (const yr of [isoYear - 1, isoYear, isoYear + 1]) {
+            const aMon = getMondayFromISOWeek(yr, kw);
+            if (!aMon) continue;
+            const diffWeeks = Math.round((monday - aMon) / (7 * 86400000));
+            const absDiff = Math.abs(diffWeeks);
+            if (!bestAnchor || absDiff < bestAnchor.absDiff) {
+              bestAnchor = { diffWeeks, absDiff, nr };
+            }
           }
         }
+      }
+      if (bestAnchor) {
+        const rotWeek = ((bestAnchor.diffWeeks + (bestAnchor.nr - 1)) % 5 + 5) % 5 + 1;
+        return { matchedRow: null, rotWeek, extrapolated: true };
       }
 
       // 3) Kein sicherer Anker vorhanden -> bewusst null zurückgeben (Leitung wählt Nr. 1-5 manuell)
@@ -3579,10 +3607,11 @@
 
           ${res.plan_type === 'rotation_5w' ? `
             <div>
-              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Welche Zeile (1–5) gilt in der Startwoche?</label>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Welche Woche (1–5) gilt in der Startwoche?</label>
               <select id="scanAnchorWeek" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
                 ${[1, 2, 3, 4, 5].map(w => `<option value="${w}" ${Number(state.scanAnchorWeek) === w ? 'selected' : ''}>Woche ${w}</option>`).join('')}
               </select>
+              <div class="text-[10px] text-slate-500 mt-0.5">Wiederholt sich automatisch alle 5 Wochen (1 → 2 → 3 → 4 → 5 → 1 …).</div>
             </div>` : ''}
 
           <!-- Block-Zuordnung (wichtig bei mehrfach gleichem Namen z. B. Dietrich!) -->
