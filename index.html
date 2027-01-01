@@ -375,7 +375,6 @@
         hoursUnit: 'Std.',
         daysUnit: 'Tage',
         filterAll: 'Alle',
-        onlyOpenSick: 'Nur Offen / Krank',
         findSubstitute: 'Ersatz finden',
         assignNow: 'Einteilen',
         openSlot: 'Offene Schicht',
@@ -571,7 +570,6 @@
         hoursUnit: 'ч.',
         daysUnit: 'дена',
         filterAll: 'Сите',
-        onlyOpenSick: 'Само отворено / болен',
         findSubstitute: 'Најди замена',
         assignNow: 'Додели',
         openSlot: 'Отворена смена',
@@ -767,7 +765,6 @@
         hoursUnit: 'ч.',
         daysUnit: 'дн.',
         filterAll: 'Все',
-        onlyOpenSick: 'Только своб. / болезнь',
         findSubstitute: 'Найти замену',
         assignNow: 'Назначить',
         openSlot: 'Свободная смена',
@@ -963,7 +960,6 @@
         hoursUnit: 'hrs',
         daysUnit: 'days',
         filterAll: 'All',
-        onlyOpenSick: 'Only open / sick',
         findSubstitute: 'Find cover',
         assignNow: 'Assign',
         openSlot: 'Open shift',
@@ -1189,7 +1185,6 @@
       tsMonth: now.getMonth(),
       tsPersonId: 'all', // 'all' or profile id (lead only)
       calFilterLocation: 'all',
-      calFilterOnlyAlert: false,
       auditFilter: 'all',
       profiles: [],
       shifts: [],
@@ -1606,13 +1601,13 @@
         .sort((a, b) => (a.shift_date + a.start_time).localeCompare(b.shift_date + b.start_time));
 
       let worked = 0, planned = 0, holidaySunHrs = 0, overtimeOffHrs = 0;
-      const dayMeta = {}; // date -> { worked, planned, overtime, overtimeOff, holidaySun, shifts }
+      const dayMeta = {}; // date -> { worked, planned, overtime, overtimeHrs, cumulative, overtimeOff, holidaySun, shifts }
 
       let cumulative = 0;
       for (const s of userShifts) {
         const hrs = shiftHours(s);
         if (!dayMeta[s.shift_date]) {
-          dayMeta[s.shift_date] = { worked: 0, planned: 0, overtime: false, overtimeOff: 0, holidaySun: 0, shifts: [] };
+          dayMeta[s.shift_date] = { worked: 0, planned: 0, overtime: false, overtimeHrs: 0, cumulative: 0, overtimeOff: 0, holidaySun: 0, shifts: [] };
         }
         dayMeta[s.shift_date].shifts.push(s);
 
@@ -1637,9 +1632,13 @@
           holidaySunHrs += hrs;
           dayMeta[s.shift_date].holidaySun += hrs;
         }
+        const prevCum = cumulative;
         cumulative += hrs;
+        dayMeta[s.shift_date].cumulative = Math.round(cumulative * 100) / 100;
         if (regularHrs > 0 && cumulative > regularHrs) {
           dayMeta[s.shift_date].overtime = true;
+          const otDelta = cumulative - Math.max(prevCum, regularHrs);
+          dayMeta[s.shift_date].overtimeHrs = Math.round((dayMeta[s.shift_date].overtimeHrs + otDelta) * 100) / 100;
         }
       }
 
@@ -1752,6 +1751,16 @@
       });
     }
 
+    function isUserOnApprovedVacation(userId, dateStr) {
+      if (!userId || !dateStr) return false;
+      return state.vacations.some(v =>
+        v.user_id === userId &&
+        v.status === 'approved' &&
+        v.start_date <= dateStr &&
+        v.end_date >= dateStr
+      );
+    }
+
     // Vertretungs-Priorität / Favoriten Ranking
     function getSubstituteRanking(shiftDate, location, excludeUserId = null) {
       const ym = parseYMD(shiftDate || todayStr());
@@ -1766,7 +1775,7 @@
           : (c.languages || []);
         const reg = Number(c.monthly_regular_hours) || 0;
         const util = reg > 0 ? stats.total / reg : 0;
-        const onVacation = state.vacations.some(v => v.user_id === c.id && v.status === 'approved' && v.start_date <= shiftDate && v.end_date >= shiftDate);
+        const onVacation = isUserOnApprovedVacation(c.id, shiftDate);
 
         let score = 0;
         if (c.is_favorite) score += 35;
@@ -2065,7 +2074,7 @@
                 </button>`;
             }).join('')}
           </div>
-        </details>
+        </section>
       `;
     }
 
@@ -2396,7 +2405,7 @@
         const ymd = `${y}-${pad(m + 1)}-${pad(day)}`;
         const hName = getHolidayName(ymd);
         const sun = isSunday(ymd);
-        const dayShifts = state.shifts.filter(s => s.shift_date === ymd && (state.calFilterLocation === 'all' || s.location === state.calFilterLocation) && (!state.calFilterOnlyAlert || s.status === 'krank_gesucht' || s.status === 'open'));
+        const dayShifts = state.shifts.filter(s => s.shift_date === ymd && (state.calFilterLocation === 'all' || s.location === state.calFilterLocation));
         const hasSick = dayShifts.some(s => s.status === 'krank_gesucht');
         const hasVac = state.vacations.some(v => v.status === 'approved' && v.start_date <= ymd && v.end_date >= ymd && (isLead() || v.user_id === state.currentUser.id));
         const selected = state.selectedDay === ymd;
@@ -2410,11 +2419,12 @@
         if (!isLead() && myStats && myStats.dayMeta[ymd]) {
           const dm = myStats.dayMeta[ymd];
           if (dm.overtime) {
-            pillHtml += `<span class="block text-[9px] font-bold px-1 rounded cal-overtime truncate">${formatHrs(dm.worked + dm.planned)}h</span>`;
+            const otTip = `${t('calendarLegendOvertime')}: ${formatHrs(dm.cumulative)} / ${formatHrs(myStats.regularHrs)} ${t('hoursUnit')} (+${formatHrs(dm.overtimeHrs)} ${t('hoursUnit')} über Soll)`;
+            pillHtml += `<span class="block text-[9px] font-bold px-1 rounded cal-overtime truncate" title="${esc(otTip)}" aria-label="${esc(otTip)}">+${formatHrs(dm.worked + dm.planned)}h</span>`;
           } else if (dm.worked > 0) {
-            pillHtml += `<span class="block text-[9px] font-bold px-1 rounded cal-done truncate">${formatHrs(dm.worked)}h</span>`;
+            pillHtml += `<span class="block text-[9px] font-bold px-1 rounded cal-done truncate" title="${esc(t('calendarLegendDone'))}: ${formatHrs(dm.worked)} ${esc(t('hoursUnit'))}">${formatHrs(dm.worked)}h</span>`;
           } else if (dm.planned > 0) {
-            pillHtml += `<span class="block text-[9px] font-bold px-1 rounded cal-upcoming truncate">${formatHrs(dm.planned)}h</span>`;
+            pillHtml += `<span class="block text-[9px] font-bold px-1 rounded cal-upcoming truncate" title="${esc(t('calendarLegendUpcoming'))}: ${formatHrs(dm.planned)} ${esc(t('hoursUnit'))}">${formatHrs(dm.planned)}h</span>`;
           }
           if (dm.overtimeOff > 0) {
             pillHtml += `<span class="block text-[9px] font-bold px-1 rounded bg-slate-200 text-slate-500 line-through truncate">-${formatHrs(dm.overtimeOff)}h</span>`;
@@ -2479,24 +2489,19 @@
             <h2 class="text-base font-extrabold text-pool-900 capitalize">${esc(formatMonthTitle(y, m))}</h2>
             <button data-action="cal-shift-month" data-delta="1" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold">→</button>
           </div>
-          <div class="flex flex-wrap gap-1.5 items-center justify-between">
-            <div class="flex flex-wrap gap-1">
-              <button data-action="cal-filter-loc" data-loc="all" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${state.calFilterLocation === 'all' ? 'bg-pool-900 text-white' : 'bg-slate-100 text-slate-700'}">${esc(t('allLocations'))}</button>
-              ${LOCATIONS.map(l => `<button data-action="cal-filter-loc" data-loc="${esc(l)}" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${state.calFilterLocation === l ? 'bg-pool-900 text-white' : 'bg-slate-100 text-slate-700'}">${esc(l)}</button>`).join('')}
-            </div>
-            <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
-              <input type="checkbox" data-action="cal-toggle-alert" ${state.calFilterOnlyAlert ? 'checked' : ''} class="rounded text-rose-600" />
-              ${esc(t('onlyOpenSick'))}
-            </label>
+          <div class="flex flex-wrap gap-1">
+            <button data-action="cal-filter-loc" data-loc="all" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${state.calFilterLocation === 'all' ? 'bg-pool-900 text-white' : 'bg-slate-100 text-slate-700'}">${esc(t('allLocations'))}</button>
+            ${LOCATIONS.map(l => `<button data-action="cal-filter-loc" data-loc="${esc(l)}" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${state.calFilterLocation === l ? 'bg-pool-900 text-white' : 'bg-slate-100 text-slate-700'}">${esc(l)}</button>`).join('')}
           </div>
           <!-- Legende -->
           <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] text-slate-600">
             <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded cal-done inline-block"></span>${esc(t('calendarLegendDone'))}</span>
             <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded cal-upcoming inline-block"></span>${esc(t('calendarLegendUpcoming'))}</span>
-            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded cal-overtime inline-block"></span>${esc(t('calendarLegendOvertime'))}</span>
+            <span class="inline-flex items-center gap-1" title="${esc(t('hoursOvertime'))} (${esc(t('hoursRegular'))})"><span class="w-3 h-3 rounded cal-overtime inline-block"></span>${esc(t('calendarLegendOvertime'))}</span>
             <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-100 border border-rose-300 inline-block"></span>${esc(t('calendarLegendHoliday'))}</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>${esc(t('calendarLegendVacation'))}</span>
           </div>
+          ${!isLead() && myStats && myStats.regularHrs > 0 ? `<div class="mt-1.5 text-[10px] text-slate-500">${esc(t('hoursRegular'))}: <strong>${formatHrs(myStats.regularHrs)} ${esc(t('hoursUnit'))}</strong> · <span class="text-orange-800 font-semibold">${esc(t('calendarLegendOvertime'))}</span>: ab Überschreitung des Monats-Solls</div>` : ''}
         </div>
 
         <!-- Kalender Grid -->
@@ -2516,6 +2521,7 @@
             ${isLead() ? `<button data-action="open-shift-modal" data-date="${esc(selDay)}" class="px-3 py-1.5 rounded-xl bg-pool-600 hover:bg-pool-700 text-white text-xs font-bold">+ ${esc(t('newShiftTitle'))}</button>` : ''}
           </div>
           ${selHName ? `<div class="bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2 text-xs font-bold text-rose-800">${esc(t('holidayLabel'))}: ${esc(selHName)}</div>` : ''}
+          ${!isLead() && myStats && myStats.dayMeta[selDay] && myStats.dayMeta[selDay].overtime ? `<div class="bg-orange-50 border border-orange-200 rounded-xl px-3.5 py-2 text-xs text-orange-950"><strong>${esc(t('calendarLegendOvertime'))}:</strong> Kumuliert ${formatHrs(myStats.dayMeta[selDay].cumulative)} / ${formatHrs(myStats.regularHrs)} ${esc(t('hoursUnit'))} (<strong>+${formatHrs(myStats.dayMeta[selDay].overtimeHrs)} ${esc(t('hoursUnit'))}</strong> über Monats-Soll an diesem Tag).</div>` : ''}
           ${selVacs.length > 0 ? `<div class="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2 text-xs text-emerald-900"><strong>${esc(t('vacationsOnDay'))}:</strong> ${esc(selVacs.map(v => getProfileName(v.user_id)).join(', '))}</div>` : ''}
           ${selShifts.length > 0
             ? selShifts.map(s => renderShiftCard(s, { highlightToday: selDay === td })).join('')
@@ -2582,7 +2588,7 @@
                 </div>`;
             }).join('')}
           </div>
-        </details>
+        </section>
       `;
     }
 
@@ -3018,7 +3024,7 @@
                 </div>
               </div>
               <button data-action="assign-substitute" data-shift-id="${esc(shift.id)}" data-user-id="${esc(r.profile.id)}"
-                class="shrink-0 px-3 py-2 rounded-xl bg-pool-600 hover:bg-pool-700 text-white text-xs font-bold">${esc(t('assignNow'))}</button>
+                class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold ${r.onVacation ? 'bg-rose-100 text-rose-700 border border-rose-200' : 'bg-pool-600 hover:bg-pool-700 text-white'}">${r.onVacation ? esc(t('calendarLegendVacation')) : esc(t('assignNow'))}</button>
             </div>`).join('')}
         </div>
       `);
@@ -3334,9 +3340,11 @@
                   )
                 : false;
 
+              const onVacation = isUserOnApprovedVacation(userId, ymd);
+
               out.push({
                 id: `${bIdx}-${ymd}-${startTime}-${endTime}-${out.length}`,
-                checked: !isDup,
+                checked: !isDup && !onVacation,
                 block_index: bIdx,
                 person_label: block.person_name || `Block ${bIdx}`,
                 assigned_user_id: userId,
@@ -3350,7 +3358,8 @@
                 note: sh.note || '',
                 confidence: sh.confidence || 'high',
                 isDuplicate: isDup,
-                hasOverlap
+                hasOverlap,
+                onVacation
               });
             }
           }
@@ -3417,6 +3426,11 @@
       const selected = state.scanCandidates.filter(c => c.checked);
       if (selected.length === 0) {
         showToast('Keine Schichten ausgewählt.', 'warn');
+        return;
+      }
+      const vacConflict = selected.find(c => c.assigned_user_id && isUserOnApprovedVacation(c.assigned_user_id, c.shift_date));
+      if (vacConflict) {
+        showToast(`${getProfileName(vacConflict.assigned_user_id)} im Urlaub (${formatShortDate(vacConflict.shift_date)})`, 'error');
         return;
       }
       if (!guardWriteOnline()) return;
@@ -3565,7 +3579,7 @@
             </div>
             <div class="max-h-60 overflow-y-auto thin-scroll border border-slate-200 rounded-xl divide-y divide-slate-100">
               ${state.scanCandidates.length === 0 ? `<div class="p-3 text-xs text-slate-400 text-center">Keine Schichten im gewählten Zeitraum gefunden.</div>` : state.scanCandidates.map(c => `
-                <label class="flex items-start gap-2 p-2 text-[11px] cursor-pointer ${c.isDuplicate ? 'bg-slate-50 opacity-60' : (c.confidence === 'check' || c.hasOverlap) ? 'bg-amber-50/70' : 'bg-white'}">
+                <label class="flex items-start gap-2 p-2 text-[11px] cursor-pointer ${(c.isDuplicate || c.onVacation) ? 'bg-slate-50 opacity-65' : (c.confidence === 'check' || c.hasOverlap) ? 'bg-amber-50/70' : 'bg-white'}">
                   <input type="checkbox" data-scan-item="${esc(c.id)}" ${c.checked ? 'checked' : ''} class="mt-0.5 rounded" />
                   <div class="min-w-0 flex-1">
                     <div class="font-bold text-slate-900">
@@ -3575,6 +3589,7 @@
                       <span>${esc(c.assigned_user_id ? getProfileName(c.assigned_user_id) : 'Offen (' + c.person_label + ')')}</span>
                       <span class="text-slate-300">·</span>
                       <span>${esc(c.location)}</span>
+                      ${c.onVacation ? `<span class="px-1 rounded bg-rose-100 text-rose-700 font-bold">Im Urlaub</span>` : ''}
                       ${c.isDuplicate ? `<span class="px-1 rounded bg-slate-200 text-slate-700 font-bold">Schon da</span>` : ''}
                       ${c.hasOverlap ? `<span class="px-1 rounded bg-amber-200 text-amber-900 font-bold">Überschneidung</span>` : ''}
                       ${c.confidence === 'check' ? `<span class="px-1 rounded bg-amber-200 text-amber-900 font-bold">Prüfen</span>` : ''}
@@ -3838,9 +3853,23 @@
           e.stopPropagation();
           e.preventDefault();
           const unread = getUserMessages().filter(isUnread);
-          for (const m of unread) {
-            const readBy = Array.from(new Set([...(m.read_by || []), state.currentUser.id]));
-            await dbUpdate('messages', m.id, { read_by: readBy });
+          if (unread.length === 0 || !guardWriteOnline()) break;
+          try {
+            const results = await Promise.all(
+              unread.map(m => {
+                const readBy = Array.from(new Set([...(m.read_by || []), state.currentUser.id]));
+                return state.supabaseClient.from('messages').update({ read_by: readBy }).eq('id', m.id);
+              })
+            );
+            const firstErr = results.find(r => r && r.error)?.error;
+            if (firstErr) throw firstErr;
+            await fetchAllSupabaseData();
+          } catch (err) {
+            if (isNetworkError(err)) {
+              state.supabaseConnected = false;
+              syncOfflineBannerState();
+            }
+            showToast(err?.message || t('liveErrorAction'), 'error');
           }
           render();
           break;
@@ -3867,10 +3896,10 @@
             `${state.currentUser.full_name} hat sich für ${formatShortDate(s.shift_date)} (${s.location}, ${s.start_time}–${s.end_time}) krankgemeldet. Status: krank_gesucht.`,
             { shift_id: s.id }
           );
-          // 2. Anfrage + Push an ALLE anderen Putzkräfte (mit "Ich springe ein"-Button)
+          // 2. Anfrage + Push an ALLE anderen Putzkräfte gebündelt in EINEM Batch-Insert
           const otherCleaners = getCleaners().filter(c => c.id !== state.currentUser.id);
-          for (const col of otherCleaners) {
-            await dbInsert('messages', {
+          if (otherCleaners.length > 0 && guardWriteOnline()) {
+            const coverRecords = otherCleaners.map(col => ({
               type: 'info',
               from_user_id: state.currentUser.id,
               to_user_id: col.id,
@@ -3880,7 +3909,18 @@
               payload: { kind: 'cover_request' },
               status: 'pending',
               read_by: []
-            });
+            }));
+            try {
+              const { error: batchErr } = await state.supabaseClient.from('messages').insert(coverRecords);
+              if (batchErr) throw batchErr;
+              await fetchAllSupabaseData();
+            } catch (err) {
+              if (isNetworkError(err)) {
+                state.supabaseConnected = false;
+                syncOfflineBannerState();
+              }
+              showToast(err?.message || t('liveErrorAction'), 'error');
+            }
           }
           await logAudit('sick_reported', `Krankmeldung von ${state.currentUser.full_name} für ${formatShortDate(s.shift_date)} (${s.location}, ${s.start_time}–${s.end_time}) — krank_gesucht`);
           showToast(t('reportSickSuccess'), 'warn');
@@ -4092,6 +4132,10 @@
           const s = state.shifts.find(x => x.id === btn.dataset.shiftId);
           const u = getProfile(btn.dataset.userId);
           if (!s || !u) return;
+          if (isUserOnApprovedVacation(u.id, s.shift_date)) {
+            showToast(`${u.full_name} im Urlaub`, 'error');
+            return;
+          }
           const res = await dbUpdate('shifts', s.id, { assigned_user_id: u.id, status: 'assigned', requires_approval: false });
           if (res.error) return;
           // Push wird zentral über den shifts-Webhook gesteuert:
@@ -4188,7 +4232,7 @@
           openScanModal();
           break;
         case 'scan-check-all':
-          state.scanCandidates.forEach(c => { c.checked = true; });
+          state.scanCandidates.forEach(c => { c.checked = !c.onVacation; });
           openScanModal();
           break;
         case 'scan-check-none':
@@ -4543,9 +4587,6 @@
       } else if (el.dataset.action === 'daily-pick-date' && el.value) {
         state.dailyDate = el.value;
         render();
-      } else if (el.dataset.action === 'cal-toggle-alert') {
-        state.calFilterOnlyAlert = el.checked;
-        render();
       } else if (el.dataset.action === 'ts-select-person') {
         state.tsPersonId = el.value;
         render();
@@ -4603,7 +4644,12 @@
       } else if (el.dataset.scanItem) {
         const item = state.scanCandidates.find(c => c.id === el.dataset.scanItem);
         if (item) {
-          item.checked = el.checked;
+          if (el.checked && item.onVacation && item.assigned_user_id) {
+            showToast(`${getProfileName(item.assigned_user_id)} im Urlaub`, 'error');
+            item.checked = false;
+          } else {
+            item.checked = el.checked;
+          }
           openScanModal();
         }
       } else if (el.dataset.scanSlot !== undefined && el.files && el.files[0]) {
@@ -4671,6 +4717,12 @@
 
         if (toMinutes(end_time) <= toMinutes(start_time)) {
           showToast('Endzeit muss nach der Startzeit liegen.', 'error');
+          return;
+        }
+
+        // Urlaubs-Sperre: genehmigter Urlaub blockiert Einteilung hart
+        if (assigned_user_id && isUserOnApprovedVacation(assigned_user_id, shift_date)) {
+          showToast(`${getProfileName(assigned_user_id)} im Urlaub`, 'error');
           return;
         }
 
