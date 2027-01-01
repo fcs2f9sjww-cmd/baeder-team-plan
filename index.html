@@ -1208,7 +1208,8 @@
       scanError: '',
       scanResult: null,
       scanBlockUsers: {}, // block_index -> profile.id
-      scanIncludeWeekInNote: true, // "Woche 1".."Woche 5" in Schicht-Notiz übernehmen
+      scanRowOverrides: {}, // "block_index:row_number" -> 1..5 (manuelle Korrektur der Nummer)
+      scanIncludeWeekInNote: false, // optional zusätzlich in Notiz (team_slot ist bereits "Woche X")
       scanCandidates: []  // erzeugte Einzelschichten für Prüf-Tabelle
     };
 
@@ -3139,32 +3140,112 @@
         .join('|');
     }
 
-    // Gleicht eine gescannte Wochenzeile mit dem 5-Wochen-Dienstplan (1..5) ab
-    function detectRotationWeekNumber(row, isRotPlan) {
-      if (row && Number(row.rotation_week) >= 1 && Number(row.rotation_week) <= 5) {
-        return Number(row.rotation_week);
+    // Erstellt die 1..5 Referenz-Tabelle bevorzugt aus dem gescannten 2. Foto (rotation_table),
+    // sonst Fallback auf SERVICE_ROTATION_PATTERNS.
+    function getRotationReferenceMap(res) {
+      const ref = {};
+      if (res && Array.isArray(res.rotation_table) && res.rotation_table.length > 0) {
+        for (const r of res.rotation_table) {
+          const num = Number(r && r.row_number);
+          if (num >= 1 && num <= 5 && r.days) {
+            ref[num] = {};
+            for (const dk of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) {
+              const list = Array.isArray(r.days[dk]) ? r.days[dk] : [];
+              ref[num][dk] = list
+                .filter(sh => sh && sh.start && sh.end)
+                .map(sh => `${String(sh.start).trim().padStart(5, '0')}-${String(sh.end).trim().padStart(5, '0')}`);
+            }
+          }
+        }
+        if (Object.keys(ref).length > 0) return ref;
+      }
+      return SERVICE_ROTATION_PATTERNS;
+    }
+
+    // Gleicht eine gescannte Wochenzeile deterministisch mit dem 5-Wochen-Dienstplan (1..5) ab
+    function detectRotationWeekNumber(row, isRotPlan, blockIndex = null) {
+      if (blockIndex !== null && row && row.row_number !== undefined) {
+        const ov = Number(state.scanRowOverrides[`${blockIndex}:${row.row_number}`]);
+        if (ov >= 1 && ov <= 5) return ov;
       }
       if (isRotPlan && row && Number(row.row_number) >= 1 && Number(row.row_number) <= 5) {
         return Number(row.row_number);
       }
-      if (!row || !row.days) return null;
-      const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-      let bestWeek = null;
-      let bestScore = 0;
-      for (const [wkStr, pattern] of Object.entries(SERVICE_ROTATION_PATTERNS)) {
-        let score = 0;
-        for (const dk of dayKeys) {
-          const got = rowDaySignature(row.days, dk);
-          const exp = pattern[dk].slice().sort().join('|');
-          if (got === exp) score++;
+      if (row && row.days) {
+        const refMap = getRotationReferenceMap(state.scanResult);
+        const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+        let bestWeek = null;
+        let bestScore = 0;
+        for (const [wkStr, pattern] of Object.entries(refMap)) {
+          let score = 0;
+          for (const dk of dayKeys) {
+            const got = rowDaySignature(row.days, dk);
+            const exp = (pattern[dk] || []).slice().sort().join('|');
+            if (got === exp) score++;
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestWeek = Number(wkStr);
+          }
         }
-        if (score > bestScore) {
-          bestScore = score;
-          bestWeek = Number(wkStr);
-        }
+        // Mindestens 5 von 7 Tagen exakt -> zuverlässiger Treffer auch bei 1 Tippfehler
+        if (bestScore >= 5) return bestWeek;
       }
-      // Nur zurückgeben, wenn mindestens 5 von 7 Tagen exakt übereinstimmen (sicher bei 1 Tippfehler)
-      return bestScore >= 5 ? bestWeek : null;
+      // Fallback: Geminis eigene Zuordnung
+      if (row && Number(row.rotation_week) >= 1 && Number(row.rotation_week) <= 5) {
+        return Number(row.rotation_week);
+      }
+      return null;
+    }
+
+    // Baut die Übersicht: KW -> [{ blockIndex, label, userId, rotWeek }]
+    function buildScanWeekMatrix() {
+      const res = state.scanResult;
+      if (!res || !Array.isArray(res.blocks)) return [];
+      const fromStr = state.scanFromDate || todayStr();
+      const toStr = state.scanToDate || addDaysStr(fromStr, 27);
+      if (toStr < fromStr) return [];
+
+      const startDate = parseYMD(fromStr);
+      const endDate = parseYMD(toStr);
+      const anchorMonday = mondayOf(startDate);
+      const isRot = res.plan_type === 'rotation_5w';
+      const anchorW = Math.max(1, Math.min(5, Number(state.scanAnchorWeek) || 1));
+
+      const seenWeeks = [];
+      const curM = mondayOf(startDate);
+      let guard = 0;
+      while (curM <= endDate && guard < 60) {
+        guard++;
+        const { isoWeek, isoYear } = getISOWeekInfo(curM);
+        seenWeeks.push({ isoWeek, isoYear, monday: new Date(curM) });
+        curM.setDate(curM.getDate() + 7);
+      }
+
+      return seenWeeks.map(({ isoWeek, isoYear, monday }) => {
+        const entries = res.blocks.map(block => {
+          const rows = Array.isArray(block.rows) ? block.rows : [];
+          let matchedRow = null;
+          let rotWeek = null;
+          if (isRot) {
+            const diffWeeks = Math.round((monday - anchorMonday) / (7 * 86400000));
+            const rotNum = ((diffWeeks + (anchorW - 1)) % 5 + 5) % 5 + 1;
+            matchedRow = rows.find(r => Number(r.row_number) === rotNum) || null;
+            rotWeek = matchedRow ? rotNum : null;
+          } else {
+            matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
+            rotWeek = matchedRow ? detectRotationWeekNumber(matchedRow, false, block.block_index) : null;
+          }
+          const userId = state.scanBlockUsers[block.block_index] || '';
+          return {
+            blockIndex: block.block_index,
+            rowNumber: matchedRow ? matchedRow.row_number : null,
+            label: userId ? getProfileName(userId) : `#${block.block_index} ${block.person_name || 'Plan'}`,
+            rotWeek
+          };
+        });
+        return { isoWeek, isoYear, entries };
+      });
     }
 
     function buildScanCandidates() {
@@ -3210,7 +3291,7 @@
             rotWeek = matchedRow ? rotNum : null;
           } else {
             matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
-            rotWeek = matchedRow ? detectRotationWeekNumber(matchedRow, false) : null;
+            rotWeek = matchedRow ? detectRotationWeekNumber(matchedRow, false, bIdx) : null;
           }
 
           if (matchedRow && matchedRow.days && Array.isArray(matchedRow.days[wKey])) {
@@ -3218,7 +3299,8 @@
               if (!sh || !sh.start || !sh.end) continue;
               const startTime = String(sh.start).trim();
               const endTime = String(sh.end).trim();
-              const slot = toMinutes(startTime) < 600 ? 'Früh' : toMinutes(startTime) < 900 ? 'Mitte' : 'Spät';
+              // Die Nummer (1..5) aus dem Dienstplan ist der eigentliche Team-Slot der Woche!
+              const slot = rotWeek ? `Woche ${rotWeek}` : (toMinutes(startTime) < 600 ? 'Früh' : toMinutes(startTime) < 900 ? 'Mitte' : 'Spät');
               const isDup = userId
                 ? state.shifts.some(ex =>
                     ex.shift_date === ymd &&
@@ -3301,6 +3383,7 @@
 
         state.scanResult = data.result;
         state.scanBlockUsers = {};
+        state.scanRowOverrides = {};
         for (const b of (data.result.blocks || [])) {
           state.scanBlockUsers[b.block_index] = autoMatchProfileId(b.person_name);
         }
@@ -3399,17 +3482,11 @@
 
           <!-- Block-Zuordnung (wichtig bei mehrfach gleichem Namen z. B. Dietrich!) -->
           <div class="space-y-1.5">
-            <div class="text-[11px] font-bold text-slate-700">Mitarbeitende den Plan-Blöcken zuordnen:</div>
+            <div class="text-[11px] font-bold text-slate-700">Mitarbeitende den Plan-Blöcken zuordnen &amp; Wochennummer (1–5) prüfen:</div>
             ${(res.blocks || []).map(b => {
               const selId = state.scanBlockUsers[b.block_index] || '';
-              const wkBadges = (b.rows || []).map(r => {
-                const wNum = detectRotationWeekNumber(r, res.plan_type === 'rotation_5w');
-                const kws = Array.isArray(r.calendar_weeks) && r.calendar_weeks.length ? `KW ${r.calendar_weeks.join(',')}` : '';
-                if (!wNum) return '';
-                return res.plan_type === 'rotation_5w' ? `W${wNum}` : `${kws} → W${wNum}`;
-              }).filter(Boolean).slice(0, 5);
               return `
-                <div class="bg-slate-50 border ${selId ? 'border-slate-200' : 'border-amber-300 bg-amber-50/40'} rounded-xl px-2.5 py-2 space-y-1">
+                <div class="bg-slate-50 border ${selId ? 'border-slate-200' : 'border-amber-300 bg-amber-50/40'} rounded-xl px-2.5 py-2 space-y-1.5">
                   <div class="flex items-center gap-2">
                     <div class="text-[11px] font-bold text-slate-800 min-w-[96px] truncate">
                       #${b.block_index} ${esc(b.person_name || 'Plan')}
@@ -3419,14 +3496,47 @@
                       ${cleaners.map(c => `<option value="${esc(c.id)}" ${c.id === selId ? 'selected' : ''}>${esc(c.full_name)}</option>`).join('')}
                     </select>
                   </div>
-                  ${wkBadges.length > 0 ? `<div class="text-[10px] text-slate-500 leading-snug">${esc(wkBadges.join(' · '))}</div>` : ''}
+                  ${res.plan_type !== 'rotation_5w' ? `
+                    <div class="grid grid-cols-1 gap-1 pt-0.5">
+                      ${(b.rows || []).map(r => {
+                        const wNum = detectRotationWeekNumber(r, false, b.block_index);
+                        const kws = Array.isArray(r.calendar_weeks) ? r.calendar_weeks.join(', ') : '';
+                        return `
+                          <div class="flex items-center justify-between gap-2 text-[10px] bg-white border border-slate-200/80 rounded-lg px-2 py-1">
+                            <span class="text-slate-600 truncate">KW ${esc(kws || '—')}</span>
+                            <select data-scan-row-week="${b.block_index}:${r.row_number}" class="rounded border ${wNum ? 'border-sky-300 bg-sky-50 text-pool-900' : 'border-amber-400 bg-amber-50 text-amber-900'} px-1.5 py-0.5 text-[10px] font-bold">
+                              <option value="">Nr. ?</option>
+                              ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${wNum === n ? 'selected' : ''}>Nr. ${n}</option>`).join('')}
+                            </select>
+                          </div>`;
+                      }).join('')}
+                    </div>` : ''}
                 </div>`;
             }).join('')}
           </div>
 
-          <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer">
+          <!-- Wochen-Übersichts-Matrix: Wer hat in welcher KW welche Nummer (1-5)? -->
+          ${(() => {
+            const matrix = buildScanWeekMatrix();
+            if (!matrix.length) return '';
+            return `
+              <div class="rounded-xl bg-sky-50/70 border border-sky-200 p-2.5 space-y-1.5">
+                <div class="text-[11px] font-extrabold text-pool-900">Wochen-Zuordnung (KW → Dienstplan-Nummer 1–5)</div>
+                <div class="space-y-1 max-h-36 overflow-y-auto thin-scroll">
+                  ${matrix.map(mw => `
+                    <div class="text-[10px] bg-white border border-sky-100 rounded-lg px-2 py-1.5">
+                      <span class="font-extrabold text-pool-900 mr-1.5">KW ${mw.isoWeek} (${mw.isoYear}):</span>
+                      <span class="inline-flex flex-wrap gap-1">
+                        ${mw.entries.map(e => `<span class="px-1.5 py-0.5 rounded font-bold ${e.rotWeek ? 'bg-sky-100 text-pool-900' : 'bg-amber-100 text-amber-900'}">${esc(e.label)}: ${e.rotWeek ? `Nr. ${e.rotWeek}` : '?'}</span>`).join('')}
+                      </span>
+                    </div>`).join('')}
+                </div>
+              </div>`;
+          })()}
+
+          <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-600 cursor-pointer">
             <input type="checkbox" id="scanIncludeWeekInNote" ${state.scanIncludeWeekInNote ? 'checked' : ''} class="rounded" />
-            <span>Wochennummer (Woche 1–5) automatisch in Schicht-Notiz schreiben</span>
+            <span>„Woche 1–5“ zusätzlich auch in die Notiz schreiben (steht schon als Slot-Badge auf der Schicht)</span>
           </label>
 
           <!-- Prüf-Tabelle -->
@@ -3994,6 +4104,7 @@
           state.scanImages = [null, null];
           state.scanError = '';
           state.scanResult = null;
+          state.scanRowOverrides = {};
           state.scanCandidates = [];
           openScanModal();
           break;
@@ -4011,6 +4122,7 @@
           break;
         case 'scan-reset-result':
           state.scanResult = null;
+          state.scanRowOverrides = {};
           state.scanCandidates = [];
           state.scanError = '';
           openScanModal();
@@ -4420,6 +4532,11 @@
         state.scanIncludeWeekInNote = el.checked;
       } else if (el.dataset.scanBlockUser) {
         state.scanBlockUsers[el.dataset.scanBlockUser] = el.value;
+        buildScanCandidates();
+        openScanModal();
+      } else if (el.dataset.scanRowWeek) {
+        if (el.value) state.scanRowOverrides[el.dataset.scanRowWeek] = Number(el.value);
+        else delete state.scanRowOverrides[el.dataset.scanRowWeek];
         buildScanCandidates();
         openScanModal();
       } else if (el.dataset.scanItem) {
