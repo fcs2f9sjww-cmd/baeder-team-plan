@@ -165,7 +165,8 @@
     // Slug der Edge Function für KI-Schichtplan-Scan (Gemini)
     const SCAN_FUNCTION_NAME = 'scan';
 
-    const STORAGE_KEY_LANG   = 'btp_lang_v1';
+    const STORAGE_KEY_LANG      = 'btp_lang_v1';
+    const STORAGE_KEY_DISMISSED = 'btp_dismissed_msgs_v1';
 
     const LOCATIONS = ['Freibad Rh', 'Freibad Wd', 'Hallenbad'];
     const TEAM_SLOTS = ['Früh', 'Mitte', 'Spät', 'Beckenreinigung', 'Sonder'];
@@ -1672,9 +1673,48 @@
       };
     }
 
+    function loadDismissedMessageIds() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_DISMISSED) || 'null');
+        if (raw && raw.date === todayStr() && Array.isArray(raw.ids)) {
+          return raw.ids;
+        }
+      } catch {}
+      return [];
+    }
+
+    function saveDismissedMessageIds(ids) {
+      try {
+        localStorage.setItem(STORAGE_KEY_DISMISSED, JSON.stringify({
+          date: todayStr(),
+          ids: Array.from(new Set(ids))
+        }));
+      } catch {}
+    }
+
+    function dismissMessage(msgId) {
+      if (!msgId) return;
+      const list = loadDismissedMessageIds();
+      if (!list.includes(msgId)) {
+        list.push(msgId);
+        saveDismissedMessageIds(list);
+      }
+      render();
+    }
+
+    function isCoverRequestMessage(m) {
+      return !!(m && m.payload && m.payload.kind === 'cover_request');
+    }
+
     function getUserMessages() {
       if (!state.currentUser) return [];
+      const today = todayStr();
+      const dismissed = new Set(loadDismissedMessageIds());
       return state.messages.filter(m => {
+        if (dismissed.has(m.id)) return false;
+        // Immer nur Nachrichten & Anfragen für den aktuellen Tag anzeigen
+        const msgDay = m.created_at ? formatYMD(new Date(m.created_at)) : '';
+        if (msgDay !== today) return false;
         if (isLead()) {
           return m.to_role === 'lead' || m.to_user_id === state.currentUser.id;
         }
@@ -2044,35 +2084,60 @@
           <div class="border-t border-slate-100 divide-y divide-slate-100 max-h-80 overflow-y-auto thin-scroll">
             ${shown.length === 0 ? `<div class="p-4 text-xs text-slate-400 text-center">${esc(t('noMessages'))}</div>` : shown.map(m => {
               const unreadFlag = isUnread(m);
+              const isCover = isCoverRequestMessage(m);
+              const coverShift = isCover && m.shift_id ? state.shifts.find(x => x.id === m.shift_id) : null;
+              const coverStillOpen = isCover && m.status === 'pending' && (!coverShift || coverShift.status === 'krank_gesucht');
               const isActionable = m.status === 'pending' && m.to_user_id === state.currentUser.id && ['swap_request', 'approval_request', 'overtime_off_request'].includes(m.type);
-              const badgeCls = m.type === 'swap_request' ? 'bg-indigo-100 text-indigo-800'
+              const badgeCls = isCover ? 'bg-rose-100 text-rose-800'
+                : m.type === 'swap_request' ? 'bg-indigo-100 text-indigo-800'
                 : m.type === 'overtime_off_request' ? 'bg-orange-100 text-orange-800'
                 : m.type === 'approval_request' ? 'bg-sky-100 text-sky-800'
                 : m.type === 'vacation_feedback' ? 'bg-emerald-100 text-emerald-800'
                 : 'bg-slate-100 text-slate-700';
-              const statusTag = m.status === 'accepted' ? `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">${esc(t('statusApproved'))}</span>`
+              const badgeLabel = isCover ? t('statusSick')
+                : m.type === 'swap_request' ? t('requestSwapBtn')
+                : m.type === 'overtime_off_request' ? t('hoursOvertimeOff')
+                : m.type === 'approval_request' ? t('approvalRequired')
+                : m.type === 'vacation_feedback' ? t('vacationDaysLabel')
+                : 'Info';
+              const statusTag = isCover && !coverStillOpen && coverShift
+                ? `<span class="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">Bereits übernommen</span>`
+                : m.status === 'accepted' ? `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">${esc(t('statusApproved'))}</span>`
                 : m.status === 'rejected' ? `<span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">${esc(t('statusDeclined'))}</span>`
                 : '';
 
               return `
-                <div class="p-3.5 ${unreadFlag ? 'bg-sky-50/60' : 'bg-white'}">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-1.5 flex-wrap mb-0.5">
-                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${badgeCls}">${esc(m.type === 'swap_request' ? t('requestSwapBtn') : m.type === 'overtime_off_request' ? t('hoursOvertimeOff') : m.type === 'approval_request' ? t('approvalRequired') : m.type === 'vacation_feedback' ? t('vacationDaysLabel') : 'Info')}</span>
-                        ${statusTag}
-                        <span class="text-[10px] text-slate-400">${esc(formatTimeStamp(m.created_at))}</span>
-                      </div>
-                      <div class="text-xs font-bold text-slate-900">${esc(m.title)}</div>
-                      <div class="text-xs text-slate-600 mt-0.5 leading-relaxed">${esc(m.body)}</div>
-                    </div>
-                    ${unreadFlag && !isActionable ? `<button data-action="mark-read" data-id="${esc(m.id)}" class="text-[11px] font-semibold text-pool-600 shrink-0 hover:underline">${esc(t('markRead'))}</button>` : ''}
+                <div class="msg-swipe-wrap relative overflow-hidden bg-rose-600" data-msg-id="${esc(m.id)}">
+                  <div class="absolute inset-y-0 right-0 flex items-center pr-4 text-white text-xs font-extrabold gap-1 pointer-events-none">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7h6m2 0H7m3-3h4a1 1 0 011 1v2H9V5a1 1 0 011-1z"/></svg>
+                    <span>${esc(t('delete'))}</span>
                   </div>
-                  ${isActionable ? `
-                    <div class="mt-2.5 flex gap-2">
-                      <button data-action="msg-respond" data-id="${esc(m.id)}" data-decision="accept" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold tap-target">${esc(t('accept'))}</button>
-                      <button data-action="msg-respond" data-id="${esc(m.id)}" data-decision="decline" class="flex-1 py-2 rounded-xl bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-bold tap-target">${esc(t('decline'))}</button>
-                    </div>` : ''}
+                  <div class="msg-swipe-content relative p-3.5 transition-transform duration-150 ${unreadFlag ? 'bg-sky-50' : 'bg-white'}">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 flex-wrap mb-0.5">
+                          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${badgeCls}">${esc(badgeLabel)}</span>
+                          ${statusTag}
+                          <span class="text-[10px] text-slate-400">${esc(formatTimeStamp(m.created_at))}</span>
+                        </div>
+                        <div class="text-xs font-bold text-slate-900">${esc(m.title)}</div>
+                        <div class="text-xs text-slate-600 mt-0.5 leading-relaxed">${esc(m.body)}</div>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        ${unreadFlag && !isActionable && !coverStillOpen ? `<button data-action="mark-read" data-id="${esc(m.id)}" class="text-[11px] font-semibold text-pool-600 hover:underline">${esc(t('markRead'))}</button>` : ''}
+                        <button type="button" data-action="dismiss-msg" data-id="${esc(m.id)}" class="p-1 text-slate-300 hover:text-rose-600 text-base leading-none" title="${esc(t('delete'))}" aria-label="${esc(t('delete'))}">×</button>
+                      </div>
+                    </div>
+                    ${coverStillOpen && m.shift_id ? `
+                      <div class="mt-2.5">
+                        <button data-action="take-cover" data-id="${esc(m.shift_id)}" data-msg-id="${esc(m.id)}" class="w-full py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm tap-target">${esc(t('takeCoverBtn'))}</button>
+                      </div>` : ''}
+                    ${isActionable ? `
+                      <div class="mt-2.5 flex gap-2">
+                        <button data-action="msg-respond" data-id="${esc(m.id)}" data-decision="accept" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold tap-target">${esc(t('accept'))}</button>
+                        <button data-action="msg-respond" data-id="${esc(m.id)}" data-decision="decline" class="flex-1 py-2 rounded-xl bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-bold tap-target">${esc(t('decline'))}</button>
+                      </div>` : ''}
+                  </div>
                 </div>`;
             }).join('')}
           </div>
@@ -3655,6 +3720,9 @@
           render();
           break;
         }
+        case 'dismiss-msg':
+          dismissMessage(btn.dataset.id);
+          break;
         case 'report-sick': {
           const s = state.shifts.find(x => x.id === btn.dataset.id);
           if (!s) return;
@@ -3668,11 +3736,27 @@
           if (!ok) return;
           const res = await dbUpdate('shifts', s.id, { status: 'krank_gesucht', original_user_id: state.currentUser.id, assigned_user_id: null });
           if (res.error) return;
+          // 1. Info + Push an die Schichtleitung
           await notifyLeads(
             `Krankmeldung: ${state.currentUser.full_name}`,
             `${state.currentUser.full_name} hat sich für ${formatShortDate(s.shift_date)} (${s.location}, ${s.start_time}–${s.end_time}) krankgemeldet. Status: krank_gesucht.`,
             { shift_id: s.id }
           );
+          // 2. Anfrage + Push an ALLE anderen Putzkräfte (mit "Ich springe ein"-Button)
+          const otherCleaners = getCleaners().filter(c => c.id !== state.currentUser.id);
+          for (const col of otherCleaners) {
+            await dbInsert('messages', {
+              type: 'info',
+              from_user_id: state.currentUser.id,
+              to_user_id: col.id,
+              shift_id: s.id,
+              title: `Ersatz gesucht: ${s.location}`,
+              body: `${state.currentUser.full_name} ist krankgemeldet für ${formatShortDate(s.shift_date)} (${s.start_time}–${s.end_time}, ${s.location}). Wer zuerst drückt, übernimmt die Schicht!`,
+              payload: { kind: 'cover_request' },
+              status: 'pending',
+              read_by: []
+            });
+          }
           await logAudit('sick_reported', `Krankmeldung von ${state.currentUser.full_name} für ${formatShortDate(s.shift_date)} (${s.location}, ${s.start_time}–${s.end_time}) — krank_gesucht`);
           showToast(t('reportSickSuccess'), 'warn');
           render();
@@ -3681,6 +3765,11 @@
         case 'take-cover': {
           const s = state.shifts.find(x => x.id === btn.dataset.id);
           if (!s) return;
+          if (s.status !== 'krank_gesucht') {
+            showToast('Diese Schicht wurde bereits übernommen.', 'info');
+            render();
+            return;
+          }
           const origName = s.original_user_id ? getProfileName(s.original_user_id) : 'Team';
           const ok = await showConfirm({
             title: t('takeCoverConfirmTitle'),
@@ -3689,15 +3778,38 @@
             cancelLabel: t('cancel')
           });
           if (!ok) return;
+          if (!guardWriteOnline()) return;
           // 1. Animation starten (Kachel zieht sich zusammen und rutscht nach unten)
           state.animatingShiftIds.add(s.id);
           render();
           await new Promise(r => setTimeout(r, 520));
           state.animatingShiftIds.delete(s.id);
-          // 2. Speichern
-          const res = await dbUpdate('shifts', s.id, { assigned_user_id: state.currentUser.id, status: 'assigned' });
-          if (res.error) { render(); return; }
+          // 2. Atomar übernehmen (nur die schnellste Putzkraft bekommt die Schicht!)
+          const { data: claimed, error: claimErr } = await state.supabaseClient
+            .from('shifts')
+            .update({ assigned_user_id: state.currentUser.id, status: 'assigned' })
+            .eq('id', s.id)
+            .eq('status', 'krank_gesucht')
+            .select()
+            .maybeSingle();
+          if (claimErr) {
+            showToast(claimErr.message || t('liveErrorAction'), 'error');
+            render();
+            return;
+          }
+          if (!claimed) {
+            await fetchAllSupabaseData();
+            showToast('Zu spät — die Schicht wurde bereits von einer Kollegin übernommen.', 'warn');
+            render();
+            return;
+          }
+          if (btn.dataset.msgId) {
+            const readBy = Array.from(new Set([state.currentUser.id]));
+            await dbUpdate('messages', btn.dataset.msgId, { status: 'accepted', read_by: readBy });
+          }
+          await fetchAllSupabaseData();
           state.pulsingShiftId = s.id;
+          // 3. Info + Push an die Schichtleitung
           await notifyLeads(
             `Einspringen: ${state.currentUser.full_name}`,
             `${state.currentUser.full_name} springt für ${origName} am ${formatShortDate(s.shift_date)} (${s.location}, ${s.start_time}–${s.end_time}) ein.`,
@@ -4538,6 +4650,57 @@
         state.messagesOpen = e.target.open;
       }
     }, true);
+
+    // Wisch nach links zum Löschen/Ausblenden einzelner Nachrichten
+    let swipeState = null;
+    document.addEventListener('touchstart', (e) => {
+      const content = e.target.closest('.msg-swipe-content');
+      if (!content || e.target.closest('button')) return;
+      const touch = e.touches[0];
+      swipeState = {
+        content,
+        wrap: content.closest('.msg-swipe-wrap'),
+        startX: touch.clientX,
+        startY: touch.clientY,
+        dx: 0,
+        active: false
+      };
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!swipeState) return;
+      const touch = e.touches[0];
+      const dx = touch.clientX - swipeState.startX;
+      const dy = touch.clientY - swipeState.startY;
+      if (!swipeState.active) {
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) {
+          swipeState = null;
+          return;
+        }
+        if (dx < -10) {
+          swipeState.active = true;
+          swipeState.content.style.transition = 'none';
+        }
+      }
+      if (swipeState && swipeState.active) {
+        swipeState.dx = Math.min(0, dx);
+        swipeState.content.style.transform = `translateX(${swipeState.dx}px)`;
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchend', () => {
+      if (!swipeState) return;
+      const st = swipeState;
+      swipeState = null;
+      st.content.style.transition = 'transform 180ms ease';
+      if (st.active && st.dx <= -85) {
+        const msgId = st.wrap ? st.wrap.dataset.msgId : null;
+        st.content.style.transform = 'translateX(-110%)';
+        setTimeout(() => dismissMessage(msgId), 170);
+      } else {
+        st.content.style.transform = 'translateX(0)';
+      }
+    }, { passive: true });
 
     window.addEventListener('online', () => {
       state.online = true;
