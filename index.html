@@ -1197,9 +1197,7 @@
       auditLog: [],
       animatingShiftIds: new Set(),
       pulsingShiftId: null,
-      scanPreview: null,
-      scanFileName: '',
-      scanFileSize: '',
+      scanImages: [null, null], // [Foto 1, Foto 2] je { dataUrl, name, size }
       scanLocation: LOCATIONS[2] || LOCATIONS[0],
       scanPlanType: 'auto', // 'auto' | 'kw_plan' | 'rotation_5w'
       scanFromDate: todayStr(),
@@ -3078,6 +3076,9 @@
 
     // Gleicht eine gescannte Wochenzeile mit dem 5-Wochen-Dienstplan (1..5) ab
     function detectRotationWeekNumber(row, isRotPlan) {
+      if (row && Number(row.rotation_week) >= 1 && Number(row.rotation_week) <= 5) {
+        return Number(row.rotation_week);
+      }
       if (isRotPlan && row && Number(row.row_number) >= 1 && Number(row.row_number) <= 5) {
         return Number(row.row_number);
       }
@@ -3199,7 +3200,8 @@
     }
 
     async function analyzeScheduleWithGemini() {
-      if (!state.scanPreview || !state.supabaseClient) return;
+      const imgs = state.scanImages.filter(Boolean);
+      if (imgs.length === 0 || !state.supabaseClient) return;
       state.scanLoading = true;
       state.scanError = '';
       openScanModal();
@@ -3220,8 +3222,7 @@
             'apikey': state.supabaseKey
           },
           body: JSON.stringify({
-            imageBase64: state.scanPreview,
-            mimeType: 'image/jpeg',
+            images: imgs.map(img => ({ imageBase64: img.dataUrl, mimeType: 'image/jpeg' })),
             planType: state.scanPlanType,
             location: state.scanLocation,
             knownNames
@@ -3282,9 +3283,7 @@
         showToast(`${records.length} Schichten übernommen!`, 'success');
         state.scanResult = null;
         state.scanCandidates = [];
-        state.scanPreview = null;
-        state.scanFileName = '';
-        state.scanFileSize = '';
+        state.scanImages = [null, null];
         closeModal();
         render();
       } catch (err) {
@@ -3428,27 +3427,36 @@
             </div>
           </div>
 
-          <label class="block w-full border-2 border-dashed border-pool-300 hover:border-pool-500 bg-sky-50/50 rounded-2xl p-4 text-center cursor-pointer transition">
-            <input type="file" id="scanFileInput" accept="image/*" capture="environment" class="hidden" />
-            <svg class="w-8 h-8 mx-auto text-pool-600 mb-1.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
-            <div class="text-sm font-bold text-pool-900">${esc(t('scanPickBtn'))}</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">Wird automatisch komprimiert (nicht gespeichert)</div>
-          </label>
-
-          ${state.scanPreview ? `
-            <div class="mt-3 space-y-2">
-              <img src="${state.scanPreview}" alt="Scan preview" class="w-full max-h-48 object-contain rounded-xl border border-slate-200 bg-slate-50" />
-              <div class="flex items-center justify-between text-[11px] text-slate-500">
-                <span>${esc(state.scanFileName)} (${esc(state.scanFileSize)})</span>
-                <button data-action="scan-clear" class="text-rose-600 font-bold hover:underline">${esc(t('scanClear'))}</button>
-              </div>
-            </div>` : ''}
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            ${[0, 1].map(idx => {
+              const img = state.scanImages[idx];
+              const title = idx === 0 ? 'Foto 1 (z. B. KW-Plan)' : 'Foto 2 (optional, Dienstplan 1–5)';
+              return `
+                <div class="rounded-2xl border-2 border-dashed ${img ? 'border-emerald-300 bg-emerald-50/40' : 'border-pool-300 bg-sky-50/50'} p-3">
+                  <div class="text-[11px] font-bold text-pool-900 mb-2">${title}</div>
+                  ${img ? `
+                    <img src="${img.dataUrl}" alt="Foto ${idx + 1}" class="w-full h-36 object-contain rounded-xl border border-slate-200 bg-white mb-2" />
+                    <div class="flex items-center justify-between text-[10px] text-slate-600 gap-2">
+                      <span class="truncate">${esc(img.name)} (${esc(img.size)})</span>
+                      <button type="button" data-action="scan-remove-img" data-slot="${idx}" class="text-rose-600 font-bold shrink-0 hover:underline">Entfernen</button>
+                    </div>
+                  ` : `
+                    <label class="flex flex-col items-center justify-center h-32 cursor-pointer text-center hover:opacity-85 transition">
+                      <input type="file" data-scan-slot="${idx}" accept="image/*" capture="environment" class="hidden" />
+                      <svg class="w-7 h-7 text-pool-600 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
+                      <span class="text-xs font-bold text-pool-900">${idx === 0 ? esc(t('scanPickBtn')) : '2. Foto hinzufügen'}</span>
+                      <span class="text-[10px] text-slate-500 mt-0.5">Kamera oder Galerie</span>
+                    </label>
+                  `}
+                </div>`;
+            }).join('')}
+          </div>
 
           ${state.scanError ? `<div class="mt-3 rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-800">${esc(state.scanError)}</div>` : ''}
 
           <div class="mt-4 flex gap-2">
             <button data-action="close-modal" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm">${esc(t('close'))}</button>
-            <button data-action="scan-analyze" class="flex-1 py-2.5 rounded-xl bg-pool-600 hover:bg-pool-700 text-white font-bold text-sm shadow ${(!state.scanPreview || state.scanLoading) ? 'opacity-50' : ''}" ${(!state.scanPreview || state.scanLoading) ? 'disabled' : ''}>${state.scanLoading ? '⏳ Analysiere…' : '✨ Mit KI analysieren'}</button>
+            <button data-action="scan-analyze" class="flex-1 py-2.5 rounded-xl bg-pool-600 hover:bg-pool-700 text-white font-bold text-sm shadow ${(state.scanImages.filter(Boolean).length === 0 || state.scanLoading) ? 'opacity-50' : ''}" ${(state.scanImages.filter(Boolean).length === 0 || state.scanLoading) ? 'disabled' : ''}>${state.scanLoading ? '⏳ Analysiere…' : `✨ ${state.scanImages.filter(Boolean).length === 2 ? 'Beide Fotos analysieren' : 'Mit KI analysieren'}`}</button>
           </div>
         ` : mappingHtml}
       `);
@@ -3871,14 +3879,21 @@
           openScanModal();
           break;
         case 'scan-clear':
-          state.scanPreview = null;
-          state.scanFileName = '';
-          state.scanFileSize = '';
+          state.scanImages = [null, null];
           state.scanError = '';
           state.scanResult = null;
           state.scanCandidates = [];
           openScanModal();
           break;
+        case 'scan-remove-img': {
+          const slot = Number(btn.dataset.slot);
+          if (slot === 0 || slot === 1) state.scanImages[slot] = null;
+          state.scanError = '';
+          state.scanResult = null;
+          state.scanCandidates = [];
+          openScanModal();
+          break;
+        }
         case 'scan-analyze':
           await analyzeScheduleWithGemini();
           break;
@@ -4301,16 +4316,15 @@
           item.checked = el.checked;
           openScanModal();
         }
-      } else if (el.id === 'scanFileInput' && el.files && el.files[0]) {
+      } else if (el.dataset.scanSlot !== undefined && el.files && el.files[0]) {
+        const slot = Number(el.dataset.scanSlot);
         const file = el.files[0];
-        state.scanFileName = file.name;
         state.scanError = '';
         state.scanResult = null;
         state.scanCandidates = [];
-        compressImageToDataUrl(file, 1600, 0.82).then((dataUrl) => {
-          state.scanPreview = dataUrl;
+        compressImageToDataUrl(file, 1400, 0.78).then((dataUrl) => {
           const kb = Math.round((dataUrl.length * 0.75) / 1024);
-          state.scanFileSize = kb + ' KB';
+          state.scanImages[slot] = { dataUrl, name: file.name, size: kb + ' KB' };
           openScanModal();
         }).catch(() => {
           showToast('Bild konnte nicht gelesen werden.', 'error');
