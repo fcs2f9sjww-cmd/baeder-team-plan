@@ -162,6 +162,8 @@
     // Public VAPID Key für Web Push (generieren mit: npx web-push generate-vapid-keys)
     // Niemals den PRIVATE Key hier im Frontend eintragen!
     const PUBLIC_VAPID_KEY = 'BA5V0DXEQ99x2CwAiawAj__6ZMAFtks0tPzeJLHwjykAi5HwH5g2EFagRcPstMj9qbgcgGTmyD_XtbgFRGEJWBs';
+    // Slug der Edge Function für KI-Schichtplan-Scan (Gemini)
+    const SCAN_FUNCTION_NAME = 'scan';
 
     const STORAGE_KEY_LANG   = 'btp_lang_v1';
 
@@ -1197,7 +1199,18 @@
       pulsingShiftId: null,
       scanPreview: null,
       scanFileName: '',
-      scanFileSize: ''
+      scanFileSize: '',
+      scanLocation: LOCATIONS[2] || LOCATIONS[0],
+      scanPlanType: 'auto', // 'auto' | 'kw_plan' | 'rotation_5w'
+      scanFromDate: todayStr(),
+      scanToDate: addDaysStr(todayStr(), 27),
+      scanAnchorWeek: 1, // 1..5 für 5-Wochen-Dienstplan (bezogen auf scanFromDate)
+      scanLoading: false,
+      scanError: '',
+      scanResult: null,
+      scanBlockUsers: {}, // block_index -> profile.id
+      scanIncludeWeekInNote: true, // "Woche 1".."Woche 5" in Schicht-Notiz übernehmen
+      scanCandidates: []  // erzeugte Einzelschichten für Prüf-Tabelle
     };
 
     const t = (key, vars = {}) => {
@@ -2973,38 +2986,471 @@
       `);
     }
 
+    // =========================================================================
+    // KI-SCHICHTPLAN-SCAN (Gemini 2.5 Flash über Edge Function scan-schedule)
+    // Unterstützt KW-Pläne (mit mehreren Blöcken) & 5-Wochen-Dienstpläne (1..5)
+    // =========================================================================
+    function getISOWeekInfo(dateObj) {
+      const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
+      const dayNum = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+      const week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+      return { isoYear: d.getUTCFullYear(), isoWeek: week };
+    }
+
+    function getWeekdayKey(dateObj) {
+      const map = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+      return map[dateObj.getDay()];
+    }
+
+    function autoMatchProfileId(rawName) {
+      const needle = String(rawName || '').trim().toLowerCase();
+      if (!needle) return '';
+      const cleaners = getCleaners();
+      const exact = cleaners.filter(c => c.full_name.trim().toLowerCase() === needle);
+      if (exact.length === 1) return exact[0].id;
+      const partial = cleaners.filter(c => {
+        const fn = c.full_name.trim().toLowerCase();
+        return fn.includes(needle) || needle.includes(fn);
+      });
+      if (partial.length === 1) return partial[0].id;
+      // Bei Mehrdeutigkeit (z. B. 3x "Dietrich") bewusst leer lassen -> Leitung wählt exakt zu
+      return '';
+    }
+
+    function compressImageToDataUrl(file, maxDim = 1600, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Datei konnte nicht gelesen werden.'));
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onerror = () => resolve(ev.target.result);
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width >= height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function mondayOf(dateObj) {
+      const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+      const dow = (d.getDay() + 6) % 7; // Mo=0..So=6
+      d.setDate(d.getDate() - dow);
+      return d;
+    }
+
+    // Referenz-Muster "Dienstplan Service" (Wochen 1 bis 5) zum automatischen Abgleich
+    // zwischen KW-Plan und Rotationswochen-Nummer (1..5)
+    const SERVICE_ROTATION_PATTERNS = {
+      1: { mon: ['12:00-18:00'], tue: ['12:00-17:00'], wed: ['12:00-17:00'], thu: ['12:00-17:00'], fri: ['12:00-17:00'], sat: [], sun: [] },
+      2: { mon: ['06:00-11:00'], tue: ['17:00-22:00'], wed: ['17:00-22:00'], thu: ['17:00-23:00'], fri: ['17:00-23:00'], sat: [], sun: [] },
+      3: { mon: ['06:00-11:00'], tue: ['19:00-22:00'], wed: [], thu: ['06:00-12:00'], fri: ['06:00-12:00'], sat: ['17:00-20:00'], sun: ['14:00-18:00'] },
+      4: { mon: ['06:00-11:00', '18:00-23:00'], tue: [], wed: ['19:00-22:00'], thu: ['19:30-23:00'], fri: ['19:30-23:00'], sat: ['13:00-19:00'], sun: [] },
+      5: { mon: ['06:00-11:00'], tue: ['06:00-12:00'], wed: ['06:00-12:00'], thu: [], fri: [], sat: ['08:00-13:00'], sun: ['08:00-14:00'] }
+    };
+
+    function rowDaySignature(days, wKey) {
+      const list = (days && Array.isArray(days[wKey])) ? days[wKey] : [];
+      return list
+        .filter(sh => sh && sh.start && sh.end)
+        .map(sh => `${String(sh.start).trim().padStart(5, '0')}-${String(sh.end).trim().padStart(5, '0')}`)
+        .sort()
+        .join('|');
+    }
+
+    // Gleicht eine gescannte Wochenzeile mit dem 5-Wochen-Dienstplan (1..5) ab
+    function detectRotationWeekNumber(row, isRotPlan) {
+      if (isRotPlan && row && Number(row.row_number) >= 1 && Number(row.row_number) <= 5) {
+        return Number(row.row_number);
+      }
+      if (!row || !row.days) return null;
+      const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+      let bestWeek = null;
+      let bestScore = 0;
+      for (const [wkStr, pattern] of Object.entries(SERVICE_ROTATION_PATTERNS)) {
+        let score = 0;
+        for (const dk of dayKeys) {
+          const got = rowDaySignature(row.days, dk);
+          const exp = pattern[dk].slice().sort().join('|');
+          if (got === exp) score++;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestWeek = Number(wkStr);
+        }
+      }
+      // Nur zurückgeben, wenn mindestens 5 von 7 Tagen exakt übereinstimmen (sicher bei 1 Tippfehler)
+      return bestScore >= 5 ? bestWeek : null;
+    }
+
+    function buildScanCandidates() {
+      const res = state.scanResult;
+      if (!res || !Array.isArray(res.blocks)) {
+        state.scanCandidates = [];
+        return;
+      }
+      const fromStr = state.scanFromDate || todayStr();
+      const toStr = state.scanToDate || addDaysStr(fromStr, 27);
+      if (toStr < fromStr) {
+        state.scanCandidates = [];
+        return;
+      }
+
+      const startDate = parseYMD(fromStr);
+      const endDate = parseYMD(toStr);
+      const anchorMonday = mondayOf(startDate);
+      const isRot = res.plan_type === 'rotation_5w';
+      const anchorW = Math.max(1, Math.min(5, Number(state.scanAnchorWeek) || 1));
+
+      const out = [];
+      let safety = 0;
+      for (const block of res.blocks) {
+        const bIdx = block.block_index;
+        const userId = state.scanBlockUsers[bIdx] || '';
+        const rows = Array.isArray(block.rows) ? block.rows : [];
+
+        const cur = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+        while (cur <= endDate && safety < 2000) {
+          safety++;
+          const ymd = formatYMD(cur);
+          const wKey = getWeekdayKey(cur);
+          const { isoWeek } = getISOWeekInfo(cur);
+
+          let matchedRow = null;
+          let rotWeek = null;
+          if (isRot) {
+            const curMonday = mondayOf(cur);
+            const diffWeeks = Math.round((curMonday - anchorMonday) / (7 * 86400000));
+            const rotNum = ((diffWeeks + (anchorW - 1)) % 5 + 5) % 5 + 1;
+            matchedRow = rows.find(r => Number(r.row_number) === rotNum) || null;
+            rotWeek = matchedRow ? rotNum : null;
+          } else {
+            matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
+            rotWeek = matchedRow ? detectRotationWeekNumber(matchedRow, false) : null;
+          }
+
+          if (matchedRow && matchedRow.days && Array.isArray(matchedRow.days[wKey])) {
+            for (const sh of matchedRow.days[wKey]) {
+              if (!sh || !sh.start || !sh.end) continue;
+              const startTime = String(sh.start).trim();
+              const endTime = String(sh.end).trim();
+              const slot = toMinutes(startTime) < 600 ? 'Früh' : toMinutes(startTime) < 900 ? 'Mitte' : 'Spät';
+              const isDup = userId
+                ? state.shifts.some(ex =>
+                    ex.shift_date === ymd &&
+                    ex.location === state.scanLocation &&
+                    ex.assigned_user_id === userId &&
+                    ex.start_time === startTime &&
+                    ex.end_time === endTime
+                  )
+                : false;
+              const hasOverlap = !isDup && userId
+                ? state.shifts.some(ex =>
+                    ex.shift_date === ymd &&
+                    ex.assigned_user_id === userId &&
+                    ex.status !== 'krank_gesucht' && ex.status !== 'overtime_off' && ex.status !== 'declined' &&
+                    timesOverlap(startTime, endTime, ex.start_time, ex.end_time)
+                  )
+                : false;
+
+              out.push({
+                id: `${bIdx}-${ymd}-${startTime}-${endTime}-${out.length}`,
+                checked: !isDup,
+                block_index: bIdx,
+                person_label: block.person_name || `Block ${bIdx}`,
+                assigned_user_id: userId,
+                shift_date: ymd,
+                isoWeek,
+                rotationWeek: rotWeek,
+                start_time: startTime,
+                end_time: endTime,
+                location: state.scanLocation,
+                team_slot: slot,
+                note: sh.note || '',
+                confidence: sh.confidence || 'high',
+                isDuplicate: isDup,
+                hasOverlap
+              });
+            }
+          }
+          cur.setDate(cur.getDate() + 1);
+        }
+      }
+      out.sort((a, b) => (a.shift_date + a.start_time).localeCompare(b.shift_date + b.start_time));
+      state.scanCandidates = out;
+    }
+
+    async function analyzeScheduleWithGemini() {
+      if (!state.scanPreview || !state.supabaseClient) return;
+      state.scanLoading = true;
+      state.scanError = '';
+      openScanModal();
+
+      try {
+        const { data: sessData } = await state.supabaseClient.auth.getSession();
+        const accessToken = sessData?.session?.access_token;
+        if (!accessToken) throw new Error('Bitte zuerst anmelden.');
+
+        const fnUrl = `${state.supabaseUrl}/functions/v1/${SCAN_FUNCTION_NAME}`;
+        const knownNames = getCleaners().map(c => c.full_name);
+
+        const res = await fetch(fnUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${accessToken}`,
+            'apikey': state.supabaseKey
+          },
+          body: JSON.stringify({
+            imageBase64: state.scanPreview,
+            mimeType: 'image/jpeg',
+            planType: state.scanPlanType,
+            location: state.scanLocation,
+            knownNames
+          })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.result) {
+          throw new Error(data.error || `Scan fehlgeschlagen (HTTP ${res.status})`);
+        }
+
+        state.scanResult = data.result;
+        state.scanBlockUsers = {};
+        for (const b of (data.result.blocks || [])) {
+          state.scanBlockUsers[b.block_index] = autoMatchProfileId(b.person_name);
+        }
+        buildScanCandidates();
+        showToast('Plan erfolgreich mit Gemini analysiert!', 'success');
+      } catch (err) {
+        state.scanError = String(err?.message || err);
+        showToast(state.scanError, 'error');
+      } finally {
+        state.scanLoading = false;
+        openScanModal();
+      }
+    }
+
+    async function importScannedShifts() {
+      const selected = state.scanCandidates.filter(c => c.checked);
+      if (selected.length === 0) {
+        showToast('Keine Schichten ausgewählt.', 'warn');
+        return;
+      }
+      if (!guardWriteOnline()) return;
+
+      const records = selected.map(c => {
+        const weekTag = (state.scanIncludeWeekInNote && c.rotationWeek) ? `Woche ${c.rotationWeek}` : '';
+        const combinedNote = [weekTag, c.note || ''].filter(Boolean).join(' · ');
+        return {
+          shift_date: c.shift_date,
+          start_time: c.start_time,
+          end_time: c.end_time,
+          location: c.location,
+          team_slot: c.team_slot,
+          assigned_user_id: c.assigned_user_id || null,
+          status: c.assigned_user_id ? 'assigned' : 'open',
+          requires_approval: false,
+          note: combinedNote,
+          created_by: state.currentUser.id
+        };
+      });
+
+      try {
+        const { error } = await state.supabaseClient.from('shifts').insert(records);
+        if (error) throw error;
+        await fetchAllSupabaseData();
+        await logAudit('shift_scan', `${records.length} Schichten per Gemini-Scan übernommen (${state.scanLocation}, ${formatShortDate(state.scanFromDate)}–${formatShortDate(state.scanToDate)}).`);
+        showToast(`${records.length} Schichten übernommen!`, 'success');
+        state.scanResult = null;
+        state.scanCandidates = [];
+        state.scanPreview = null;
+        state.scanFileName = '';
+        state.scanFileSize = '';
+        closeModal();
+        render();
+      } catch (err) {
+        showToast(err?.message || 'Import fehlgeschlagen.', 'error');
+      }
+    }
+
     function openScanModal() {
       if (!isLead()) return;
+      const cleaners = getCleaners();
+      const res = state.scanResult;
+      const checkedCount = state.scanCandidates.filter(c => c.checked).length;
+
+      const mappingHtml = res ? `
+        <div class="mt-4 space-y-3 border-t border-slate-200 pt-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="text-xs font-extrabold text-pool-900">
+              ✅ Erkannt: ${res.plan_type === 'rotation_5w' ? '5-Wochen-Dienstplan (1–5)' : 'KW-Schichtplan'}
+              ${res.season_hint ? `<span class="text-slate-500 font-medium">(${esc(res.season_hint)})</span>` : ''}
+            </div>
+            <button type="button" data-action="scan-reset-result" class="text-[11px] font-bold text-slate-500 hover:text-pool-700 underline">Neu analysieren</button>
+          </div>
+
+          ${(res.warnings && res.warnings.length > 0) ? `
+            <div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-950">
+              ${res.warnings.map(w => `<div>⚠ ${esc(w)}</div>`).join('')}
+            </div>` : ''}
+
+          <!-- Zeitraum für Übernahme -->
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Übernehmen ab</label>
+              <input type="date" id="scanFromDate" value="${esc(state.scanFromDate)}" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">bis einschließlich</label>
+              <input type="date" id="scanToDate" value="${esc(state.scanToDate)}" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+            </div>
+          </div>
+
+          ${res.plan_type === 'rotation_5w' ? `
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Welche Zeile (1–5) gilt in der Startwoche?</label>
+              <select id="scanAnchorWeek" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                ${[1, 2, 3, 4, 5].map(w => `<option value="${w}" ${Number(state.scanAnchorWeek) === w ? 'selected' : ''}>Woche ${w}</option>`).join('')}
+              </select>
+            </div>` : ''}
+
+          <!-- Block-Zuordnung (wichtig bei mehrfach gleichem Namen z. B. Dietrich!) -->
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-slate-700">Mitarbeitende den Plan-Blöcken zuordnen:</div>
+            ${(res.blocks || []).map(b => {
+              const selId = state.scanBlockUsers[b.block_index] || '';
+              const wkBadges = (b.rows || []).map(r => {
+                const wNum = detectRotationWeekNumber(r, res.plan_type === 'rotation_5w');
+                const kws = Array.isArray(r.calendar_weeks) && r.calendar_weeks.length ? `KW ${r.calendar_weeks.join(',')}` : '';
+                if (!wNum) return '';
+                return res.plan_type === 'rotation_5w' ? `W${wNum}` : `${kws} → W${wNum}`;
+              }).filter(Boolean).slice(0, 5);
+              return `
+                <div class="bg-slate-50 border ${selId ? 'border-slate-200' : 'border-amber-300 bg-amber-50/40'} rounded-xl px-2.5 py-2 space-y-1">
+                  <div class="flex items-center gap-2">
+                    <div class="text-[11px] font-bold text-slate-800 min-w-[96px] truncate">
+                      #${b.block_index} ${esc(b.person_name || 'Plan')}
+                    </div>
+                    <select data-scan-block-user="${b.block_index}" class="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white">
+                      <option value="">— Offen / nicht zuordnen —</option>
+                      ${cleaners.map(c => `<option value="${esc(c.id)}" ${c.id === selId ? 'selected' : ''}>${esc(c.full_name)}</option>`).join('')}
+                    </select>
+                  </div>
+                  ${wkBadges.length > 0 ? `<div class="text-[10px] text-slate-500 leading-snug">${esc(wkBadges.join(' · '))}</div>` : ''}
+                </div>`;
+            }).join('')}
+          </div>
+
+          <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer">
+            <input type="checkbox" id="scanIncludeWeekInNote" ${state.scanIncludeWeekInNote ? 'checked' : ''} class="rounded" />
+            <span>Wochennummer (Woche 1–5) automatisch in Schicht-Notiz schreiben</span>
+          </label>
+
+          <!-- Prüf-Tabelle -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="font-bold text-slate-700">Prüf-Liste (${checkedCount} / ${state.scanCandidates.length} ausgewählt)</span>
+              <span class="flex gap-2">
+                <button type="button" data-action="scan-check-all" class="text-pool-600 font-bold hover:underline">Alle</button>
+                <button type="button" data-action="scan-check-none" class="text-slate-500 font-bold hover:underline">Keine</button>
+              </span>
+            </div>
+            <div class="max-h-60 overflow-y-auto thin-scroll border border-slate-200 rounded-xl divide-y divide-slate-100">
+              ${state.scanCandidates.length === 0 ? `<div class="p-3 text-xs text-slate-400 text-center">Keine Schichten im gewählten Zeitraum gefunden.</div>` : state.scanCandidates.map(c => `
+                <label class="flex items-start gap-2 p-2 text-[11px] cursor-pointer ${c.isDuplicate ? 'bg-slate-50 opacity-60' : (c.confidence === 'check' || c.hasOverlap) ? 'bg-amber-50/70' : 'bg-white'}">
+                  <input type="checkbox" data-scan-item="${esc(c.id)}" ${c.checked ? 'checked' : ''} class="mt-0.5 rounded" />
+                  <div class="min-w-0 flex-1">
+                    <div class="font-bold text-slate-900">
+                      ${esc(formatShortDate(c.shift_date))} <span class="text-slate-400">(KW ${c.isoWeek}${c.rotationWeek ? ` · W${c.rotationWeek}` : ''})</span> · ${esc(c.start_time)}–${esc(c.end_time)}
+                    </div>
+                    <div class="text-slate-600 flex items-center gap-1.5 flex-wrap">
+                      <span>${esc(c.assigned_user_id ? getProfileName(c.assigned_user_id) : 'Offen (' + c.person_label + ')')}</span>
+                      <span class="text-slate-300">·</span>
+                      <span>${esc(c.location)}</span>
+                      ${c.isDuplicate ? `<span class="px-1 rounded bg-slate-200 text-slate-700 font-bold">Schon da</span>` : ''}
+                      ${c.hasOverlap ? `<span class="px-1 rounded bg-amber-200 text-amber-900 font-bold">Überschneidung</span>` : ''}
+                      ${c.confidence === 'check' ? `<span class="px-1 rounded bg-amber-200 text-amber-900 font-bold">Prüfen</span>` : ''}
+                      ${c.note ? `<span class="text-amber-800">${esc(c.note)}</span>` : ''}
+                    </div>
+                  </div>
+                </label>`).join('')}
+            </div>
+          </div>
+
+          <div class="flex gap-2 pt-1">
+            <button type="button" data-action="close-modal" class="py-2.5 px-4 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm">${esc(t('cancel'))}</button>
+            <button type="button" data-action="scan-import" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow ${checkedCount === 0 ? 'opacity-50' : ''}" ${checkedCount === 0 ? 'disabled' : ''}>${checkedCount} Schichten übernehmen</button>
+          </div>
+        </div>
+      ` : '';
+
       openModal(`
         <div class="flex items-center justify-between mb-2">
-          <h3 class="text-lg font-extrabold text-pool-900">${esc(t('scanModalTitle'))}</h3>
+          <h3 class="text-lg font-extrabold text-pool-900">✨ ${esc(t('scanModalTitle'))}</h3>
           <button data-action="close-modal" class="text-2xl leading-none text-slate-400">×</button>
         </div>
-        <p class="text-xs text-slate-600 mb-4">${esc(t('scanModalDesc'))}</p>
+        <p class="text-xs text-slate-600 mb-3">Fotografiere den KW-Plan oder den 5-Wochen-Dienstplan (1–5) eines Bades. Gemini KI liest alle Schichten inkl. Doppelschichten aus.</p>
 
-        <label class="block w-full border-2 border-dashed border-pool-300 hover:border-pool-500 bg-sky-50/50 rounded-2xl p-5 text-center cursor-pointer transition">
-          <input type="file" id="scanFileInput" accept="image/*" capture="environment" class="hidden" />
-          <svg class="w-9 h-9 mx-auto text-pool-600 mb-2" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
-          <div class="text-sm font-bold text-pool-900">${esc(t('scanPickBtn'))}</div>
-          <div class="text-[11px] text-slate-500 mt-0.5">JPG · PNG · HEIC · Camera</div>
-        </label>
-
-        ${state.scanPreview ? `
-          <div class="mt-4 space-y-2">
-            <img src="${state.scanPreview}" alt="Scan preview" class="w-full max-h-56 object-contain rounded-xl border border-slate-200 bg-slate-50" />
-            <div class="flex items-center justify-between text-[11px] text-slate-500">
-              <span>${esc(t('scanFileInfo'))}: <strong>${esc(state.scanFileName)}</strong> (${esc(state.scanFileSize)})</span>
-              <button data-action="scan-clear" class="text-rose-600 font-bold hover:underline">${esc(t('scanClear'))}</button>
+        ${!res ? `
+          <div class="grid grid-cols-2 gap-2 mb-3">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">${esc(t('location'))}</label>
+              <select id="scanLocation" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold bg-white">
+                ${LOCATIONS.map(l => `<option value="${esc(l)}" ${l === state.scanLocation ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+              </select>
             </div>
-          </div>` : ''}
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Plan-Typ</label>
+              <select id="scanPlanType" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold bg-white">
+                <option value="auto" ${state.scanPlanType === 'auto' ? 'selected' : ''}>Auto-Erkennung</option>
+                <option value="kw_plan" ${state.scanPlanType === 'kw_plan' ? 'selected' : ''}>KW-Plan</option>
+                <option value="rotation_5w" ${state.scanPlanType === 'rotation_5w' ? 'selected' : ''}>5-Wochen-Plan (1–5)</option>
+              </select>
+            </div>
+          </div>
 
-        <div class="mt-4 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-950">
-          ${esc(t('scanPlaceholderNote'))}
-        </div>
-        <div class="mt-4 flex gap-2">
-          <button data-action="close-modal" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm">${esc(t('close'))}</button>
-          <button data-action="scan-queue" class="flex-1 py-2.5 rounded-xl bg-pool-600 hover:bg-pool-700 text-white font-bold text-sm ${state.scanPreview ? '' : 'opacity-50'}" ${state.scanPreview ? '' : 'disabled'}>${esc(t('scanPrepareQueue'))}</button>
-        </div>
+          <label class="block w-full border-2 border-dashed border-pool-300 hover:border-pool-500 bg-sky-50/50 rounded-2xl p-4 text-center cursor-pointer transition">
+            <input type="file" id="scanFileInput" accept="image/*" capture="environment" class="hidden" />
+            <svg class="w-8 h-8 mx-auto text-pool-600 mb-1.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
+            <div class="text-sm font-bold text-pool-900">${esc(t('scanPickBtn'))}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Wird automatisch komprimiert (nicht gespeichert)</div>
+          </label>
+
+          ${state.scanPreview ? `
+            <div class="mt-3 space-y-2">
+              <img src="${state.scanPreview}" alt="Scan preview" class="w-full max-h-48 object-contain rounded-xl border border-slate-200 bg-slate-50" />
+              <div class="flex items-center justify-between text-[11px] text-slate-500">
+                <span>${esc(state.scanFileName)} (${esc(state.scanFileSize)})</span>
+                <button data-action="scan-clear" class="text-rose-600 font-bold hover:underline">${esc(t('scanClear'))}</button>
+              </div>
+            </div>` : ''}
+
+          ${state.scanError ? `<div class="mt-3 rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-800">${esc(state.scanError)}</div>` : ''}
+
+          <div class="mt-4 flex gap-2">
+            <button data-action="close-modal" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm">${esc(t('close'))}</button>
+            <button data-action="scan-analyze" class="flex-1 py-2.5 rounded-xl bg-pool-600 hover:bg-pool-700 text-white font-bold text-sm shadow ${(!state.scanPreview || state.scanLoading) ? 'opacity-50' : ''}" ${(!state.scanPreview || state.scanLoading) ? 'disabled' : ''}>${state.scanLoading ? '⏳ Analysiere…' : '✨ Mit KI analysieren'}</button>
+          </div>
+        ` : mappingHtml}
       `);
     }
 
@@ -3428,14 +3874,30 @@
           state.scanPreview = null;
           state.scanFileName = '';
           state.scanFileSize = '';
+          state.scanError = '';
+          state.scanResult = null;
+          state.scanCandidates = [];
           openScanModal();
           break;
-        case 'scan-queue':
-          if (state.scanPreview) {
-            await logAudit('shift_scan', `Schichtplan-Scan hochgeladen (${state.scanFileName}, OCR-Platzhalter).`);
-            showToast(t('scanQueued'), 'success');
-            closeModal();
-          }
+        case 'scan-analyze':
+          await analyzeScheduleWithGemini();
+          break;
+        case 'scan-reset-result':
+          state.scanResult = null;
+          state.scanCandidates = [];
+          state.scanError = '';
+          openScanModal();
+          break;
+        case 'scan-check-all':
+          state.scanCandidates.forEach(c => { c.checked = true; });
+          openScanModal();
+          break;
+        case 'scan-check-none':
+          state.scanCandidates.forEach(c => { c.checked = false; });
+          openScanModal();
+          break;
+        case 'scan-import':
+          await importScannedShifts();
           break;
       }
     });
@@ -3811,16 +4273,48 @@
           targetSel.innerHTML = `<option value="">${esc(t('noReturnShift'))}</option>` +
             colShifts.map(s => `<option value="${esc(s.id)}">${esc(formatShortDate(s.shift_date))} · ${esc(s.start_time)}–${esc(s.end_time)} · ${esc(s.location)}</option>`).join('');
         }
+      } else if (el.id === 'scanLocation') {
+        state.scanLocation = el.value;
+      } else if (el.id === 'scanPlanType') {
+        state.scanPlanType = el.value;
+      } else if (el.id === 'scanFromDate') {
+        state.scanFromDate = el.value;
+        buildScanCandidates();
+        openScanModal();
+      } else if (el.id === 'scanToDate') {
+        state.scanToDate = el.value;
+        buildScanCandidates();
+        openScanModal();
+      } else if (el.id === 'scanAnchorWeek') {
+        state.scanAnchorWeek = Number(el.value) || 1;
+        buildScanCandidates();
+        openScanModal();
+      } else if (el.id === 'scanIncludeWeekInNote') {
+        state.scanIncludeWeekInNote = el.checked;
+      } else if (el.dataset.scanBlockUser) {
+        state.scanBlockUsers[el.dataset.scanBlockUser] = el.value;
+        buildScanCandidates();
+        openScanModal();
+      } else if (el.dataset.scanItem) {
+        const item = state.scanCandidates.find(c => c.id === el.dataset.scanItem);
+        if (item) {
+          item.checked = el.checked;
+          openScanModal();
+        }
       } else if (el.id === 'scanFileInput' && el.files && el.files[0]) {
         const file = el.files[0];
         state.scanFileName = file.name;
-        state.scanFileSize = Math.round(file.size / 1024) + ' KB';
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          state.scanPreview = ev.target.result;
+        state.scanError = '';
+        state.scanResult = null;
+        state.scanCandidates = [];
+        compressImageToDataUrl(file, 1600, 0.82).then((dataUrl) => {
+          state.scanPreview = dataUrl;
+          const kb = Math.round((dataUrl.length * 0.75) / 1024);
+          state.scanFileSize = kb + ' KB';
           openScanModal();
-        };
-        reader.readAsDataURL(file);
+        }).catch(() => {
+          showToast('Bild konnte nicht gelesen werden.', 'error');
+        });
       }
     });
 
