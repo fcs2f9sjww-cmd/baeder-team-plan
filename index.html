@@ -3274,7 +3274,94 @@
       return local;
     }
 
-    // Bestimmt für einen Block & eine KW die Dienstplan-Nr. (1..5) + ob direkt aus KW-Plan oder fortgerechnet
+    // Bestimmt für einen Mitarbeiter-Block die beste 5-Wochen-Phase (1→2→3→4→5→1→…)
+    // anhand aller Kalenderwochen, deren Uhrzeiten mit dem Dienstplan übereinstimmen.
+    // Gibt { phase, matchedCount, totalAnchors, refMonday } oder null zurück.
+    function findBlockCyclePhase(block, refMonday) {
+      const rows = Array.isArray(block.rows) ? block.rows : [];
+      const refMap = getRotationReferenceMap(state.scanResult);
+      const { isoYear: refYear } = getISOWeekInfo(refMonday);
+      const anchors = [];
+
+      for (const r of rows) {
+        if (!Array.isArray(r.calendar_weeks) || r.calendar_weeks.length === 0) continue;
+        // Manuelle Korrektur durch die Leitung hat höchste Priorität & hohes Gewicht
+        const manualOv = Number(state.scanRowOverrides[`${block.block_index}:${r.row_number}`]);
+        let nr = null;
+        let weight = 0;
+
+        if (manualOv >= 1 && manualOv <= 5) {
+          nr = manualOv;
+          weight = 1000;
+        } else if (r.days) {
+          let bestWeek = null;
+          let bestScore = 0;
+          for (const [wkStr, pattern] of Object.entries(refMap)) {
+            const sc = scoreRowAgainstPattern(r.days, pattern);
+            if (sc > bestScore) { bestScore = sc; bestWeek = Number(wkStr); }
+          }
+          if (bestScore >= 28) {
+            nr = bestWeek;
+            weight = bestScore; // bis 70 Punkte bei voller Übereinstimmung
+          }
+        }
+        if (!nr && Number(r.rotation_week) >= 1 && Number(r.rotation_week) <= 5) {
+          nr = Number(r.rotation_week);
+          weight = 20;
+        }
+        if (!nr) continue;
+
+        for (const rawKw of r.calendar_weeks) {
+          const kw = Number(rawKw);
+          if (!(kw >= 1 && kw <= 53)) continue;
+          // Nächstgelegenes Jahr (2026/2027-Übergang sicher!) bestimmen
+          let nearestMon = null;
+          let bestDist = Infinity;
+          for (const yr of [refYear - 1, refYear, refYear + 1]) {
+            const cand = getMondayFromISOWeek(yr, kw);
+            if (!cand) continue;
+            const dist = Math.abs(cand - refMonday);
+            if (dist < bestDist) { bestDist = dist; nearestMon = cand; }
+          }
+          if (!nearestMon) continue;
+          const diffFromRef = Math.round((nearestMon - refMonday) / (7 * 86400000));
+          const impliedPhase = ((nr - 1 - diffFromRef) % 5 + 5) % 5; // 0..4 = Dienstplan-Nr. an refMonday minus 1
+          anchors.push({ kw, nr, weight, impliedPhase });
+        }
+      }
+
+      if (anchors.length === 0) return null;
+
+      // Konsens über alle 5 möglichen Takt-Phasen (0..4) finden
+      let bestPhase = 0;
+      let bestTotal = -1;
+      let bestCount = 0;
+      for (let p = 0; p < 5; p++) {
+        let total = 0;
+        let count = 0;
+        for (const a of anchors) {
+          if (a.impliedPhase === p) { total += a.weight; count++; }
+        }
+        if (total > bestTotal || (total === bestTotal && count > bestCount)) {
+          bestTotal = total;
+          bestCount = count;
+          bestPhase = p;
+        }
+      }
+
+      return {
+        phase: bestPhase,
+        matchedCount: bestCount,
+        totalAnchors: anchors.length,
+        gapCount: anchors.length - bestCount,
+        refMonday
+      };
+    }
+
+    // Bestimmt für einen Block & eine KW die Dienstplan-Nr. (1..5):
+    // 1) Manuelle Korrektur -> gewinnt immer
+    // 2) Übereinstimmende KW aus dem KW-Plan -> wird als Anker übernommen
+    // 3) Lücken / abweichende KWs -> exakt über den 5-Wochen-Takt (1→2→3→4→5→1…) gefüllt
     function resolveBlockWeekInfo(block, isoWeek, isRot, monday, anchorMonday, anchorW) {
       const rows = Array.isArray(block.rows) ? block.rows : [];
       if (isRot) {
@@ -3284,41 +3371,33 @@
         return { matchedRow, rotWeek: rotNum, extrapolated: false };
       }
 
-      // 1) Direkt in den Kalenderwochen dieses Blocks suchen
       const matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
-      if (matchedRow) {
-        const rotWeek = detectRotationWeekNumber(matchedRow, false, block.block_index);
-        if (rotWeek) return { matchedRow, rotWeek, extrapolated: false };
+      const manualOv = matchedRow ? Number(state.scanRowOverrides[`${block.block_index}:${matchedRow.row_number}`]) : 0;
+      if (manualOv >= 1 && manualOv <= 5) {
+        return { matchedRow, rotWeek: manualOv, extrapolated: false };
       }
 
-      // 2) Exakter 5-Wochen-Takt (1→2→3→4→5→1→…) über reale Kalenderwochen ab nächstgelegener Anker-KW
-      // (funktioniert korrekt über 52- und 53-Wochen-Jahreswechsel wie 2026→2027!)
-      const { isoYear } = getISOWeekInfo(monday);
-      let bestAnchor = null;
-      for (const r of rows) {
-        const nr = detectRotationWeekNumber(r, false, block.block_index);
-        if (!nr || !Array.isArray(r.calendar_weeks)) continue;
-        for (const rawKw of r.calendar_weeks) {
-          const kw = Number(rawKw);
-          if (!(kw >= 1 && kw <= 53)) continue;
-          for (const yr of [isoYear - 1, isoYear, isoYear + 1]) {
-            const aMon = getMondayFromISOWeek(yr, kw);
-            if (!aMon) continue;
-            const diffWeeks = Math.round((monday - aMon) / (7 * 86400000));
-            const absDiff = Math.abs(diffWeeks);
-            if (!bestAnchor || absDiff < bestAnchor.absDiff) {
-              bestAnchor = { diffWeeks, absDiff, nr };
-            }
+      // Dominant erkannten 5-Wochen-Takt dieses Blocks berechnen
+      const cycle = findBlockCyclePhase(block, anchorMonday);
+      if (cycle) {
+        const diffWeeks = Math.round((monday - cycle.refMonday) / (7 * 86400000));
+        const cycleNr = ((diffWeeks + cycle.phase) % 5 + 5) % 5 + 1;
+
+        if (matchedRow) {
+          const directNr = detectRotationWeekNumber(matchedRow, false, block.block_index);
+          // Passt die KW exakt in den erkannten 5-Wochen-Takt -> direkt übernommen (kein ~)
+          if (directNr === cycleNr) {
+            return { matchedRow, rotWeek: cycleNr, extrapolated: false };
           }
+          // Weicht die KW vom Takt ab (Lücke/Tippfehler) -> durch 5-Wochen-Takt gefüllt (~)
+          return { matchedRow, rotWeek: cycleNr, extrapolated: true };
         }
-      }
-      if (bestAnchor) {
-        const rotWeek = ((bestAnchor.diffWeeks + (bestAnchor.nr - 1)) % 5 + 5) % 5 + 1;
-        return { matchedRow: null, rotWeek, extrapolated: true };
+        // KW steht nicht im KW-Plan -> durch 5-Wochen-Takt gefüllt (~)
+        return { matchedRow: null, rotWeek: cycleNr, extrapolated: true };
       }
 
-      // 3) Kein sicherer Anker vorhanden -> bewusst null zurückgeben (Leitung wählt Nr. 1-5 manuell)
-      return { matchedRow: null, rotWeek: null, extrapolated: false };
+      // Kein einziger Anker im Block erkennbar -> bewusst null (Leitung wählt Nr. 1–5 manuell)
+      return { matchedRow, rotWeek: null, extrapolated: false };
     }
 
     // Baut die Übersicht: KW -> [{ blockIndex, label, userId, rotWeek, extrapolated }]
@@ -3630,7 +3709,10 @@
                       ${cleaners.map(c => `<option value="${esc(c.id)}" ${c.id === selId ? 'selected' : ''}>${esc(c.full_name)}</option>`).join('')}
                     </select>
                   </div>
-                  ${res.plan_type !== 'rotation_5w' ? `
+                  ${res.plan_type !== 'rotation_5w' ? (() => {
+                    const cyc = findBlockCyclePhase(b, mondayOf(parseYMD(state.scanFromDate || todayStr())));
+                    return `
+                    ${cyc ? `<div class="text-[10px] font-semibold ${cyc.gapCount > 0 ? 'text-amber-800' : 'text-emerald-700'}">↻ 5-Wochen-Takt erkannt (${cyc.matchedCount}/${cyc.totalAnchors} Anker${cyc.gapCount > 0 ? ` · ${cyc.gapCount} Lücke${cyc.gapCount > 1 ? 'n' : ''} per Takt gefüllt` : ' passen'})</div>` : `<div class="text-[10px] font-semibold text-amber-800">⚠ Kein eindeutiger Takt erkannt — bitte Nr. 1–5 wählen</div>`}
                     <div class="grid grid-cols-1 gap-1 pt-0.5">
                       ${(b.rows || []).map(r => {
                         const wNum = detectRotationWeekNumber(r, false, b.block_index);
@@ -3644,7 +3726,8 @@
                             </select>
                           </div>`;
                       }).join('')}
-                    </div>` : ''}
+                    </div>`;
+                  })() : ''}
                 </div>`;
             }).join('')}
           </div>
