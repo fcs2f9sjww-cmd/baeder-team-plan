@@ -3183,7 +3183,55 @@
       return SERVICE_ROTATION_PATTERNS;
     }
 
-    // Gleicht eine gescannte Wochenzeile deterministisch mit dem 5-Wochen-Dienstplan (1..5) ab
+    function hasScannedRotationTable(res) {
+      return !!(res && Array.isArray(res.rotation_table) && res.rotation_table.length > 0);
+    }
+
+    function dayShiftsFromPatternStrings(list) {
+      return (Array.isArray(list) ? list : []).map(pair => {
+        const [start, end] = String(pair).split('-');
+        return { start, end, note: '', confidence: 'high' };
+      }).filter(sh => sh.start && sh.end);
+    }
+
+    function shiftBand(startHHMM) {
+      const m = toMinutes(startHHMM);
+      return m < 720 ? 'early' : 'late'; // vor 12:00 = früh, ab 12:00 = spät
+    }
+
+    // Robustes Ähnlichkeits-Scoring: funktioniert auch, wenn der KW-Plan nicht 100% deckungsgleich ist
+    function scoreRowAgainstPattern(days, pattern) {
+      const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+      let score = 0;
+      for (const dk of dayKeys) {
+        const gotList = (days && Array.isArray(days[dk])) ? days[dk].filter(sh => sh && sh.start && sh.end) : [];
+        const expList = Array.isArray(pattern[dk]) ? pattern[dk] : [];
+        const gotIsOff = gotList.length === 0;
+        const expIsOff = expList.length === 0;
+
+        if (gotIsOff && expIsOff) {
+          score += 8; // Ruhetag stimmt überein (sehr starkes Signal)
+          continue;
+        }
+        if (gotIsOff !== expIsOff) continue;
+
+        score += 3; // Beide Arbeitstage
+        if (gotList.length === expList.length) score += 2; // Gleiche Anzahl (z. B. Doppelschicht)
+
+        const gotSig = rowDaySignature(days, dk);
+        const expSig = expList.slice().sort().join('|');
+        if (gotSig === expSig) {
+          score += 5; // Exakte Uhrzeit
+        } else {
+          const gotBands = gotList.map(sh => shiftBand(sh.start)).sort().join(',');
+          const expBands = expList.map(p => shiftBand(String(p).split('-')[0])).sort().join(',');
+          if (gotBands === expBands) score += 2; // Gleiche Tageszeit (Früh/Spät)
+        }
+      }
+      return score;
+    }
+
+    // Gleicht eine gescannte Wochenzeile mit dem 5-Wochen-Dienstplan (1..5) ab
     function detectRotationWeekNumber(row, isRotPlan, blockIndex = null) {
       if (blockIndex !== null && row && row.row_number !== undefined) {
         const ov = Number(state.scanRowOverrides[`${blockIndex}:${row.row_number}`]);
@@ -3194,32 +3242,58 @@
       }
       if (row && row.days) {
         const refMap = getRotationReferenceMap(state.scanResult);
-        const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
         let bestWeek = null;
         let bestScore = 0;
         for (const [wkStr, pattern] of Object.entries(refMap)) {
-          let score = 0;
-          for (const dk of dayKeys) {
-            const got = rowDaySignature(row.days, dk);
-            const exp = (pattern[dk] || []).slice().sort().join('|');
-            if (got === exp) score++;
-          }
+          const score = scoreRowAgainstPattern(row.days, pattern);
           if (score > bestScore) {
             bestScore = score;
             bestWeek = Number(wkStr);
           }
         }
-        // Mindestens 5 von 7 Tagen exakt -> zuverlässiger Treffer auch bei 1 Tippfehler
-        if (bestScore >= 5) return bestWeek;
+        // Mindestens 28 von max. 70 Punkten (~40% Struktur-Übereinstimmung)
+        if (bestScore >= 28) return bestWeek;
       }
-      // Fallback: Geminis eigene Zuordnung
       if (row && Number(row.rotation_week) >= 1 && Number(row.rotation_week) <= 5) {
         return Number(row.rotation_week);
       }
       return null;
     }
 
-    // Baut die Übersicht: KW -> [{ blockIndex, label, userId, rotWeek }]
+    // Bestimmt für einen Block & eine KW die Dienstplan-Nr. (1..5) + ob direkt aus KW-Plan oder fortgerechnet
+    function resolveBlockWeekInfo(block, isoWeek, isRot, monday, anchorMonday, anchorW) {
+      const rows = Array.isArray(block.rows) ? block.rows : [];
+      if (isRot) {
+        const diffWeeks = Math.round((monday - anchorMonday) / (7 * 86400000));
+        const rotNum = ((diffWeeks + (anchorW - 1)) % 5 + 5) % 5 + 1;
+        const matchedRow = rows.find(r => Number(r.row_number) === rotNum) || null;
+        return { matchedRow, rotWeek: rotNum, extrapolated: false };
+      }
+
+      // 1) Direkt in den Kalenderwochen dieses Blocks suchen
+      const matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
+      if (matchedRow) {
+        const rotWeek = detectRotationWeekNumber(matchedRow, false, block.block_index);
+        if (rotWeek) return { matchedRow, rotWeek, extrapolated: false };
+      }
+
+      // 2) Fallback: 5-Wochen-Takt ab einer bekannten Anker-KW dieses Blocks fortschreiben
+      for (const r of rows) {
+        const nr = detectRotationWeekNumber(r, false, block.block_index);
+        if (nr && Array.isArray(r.calendar_weeks) && r.calendar_weeks.length > 0) {
+          const anchorKW = Number(r.calendar_weeks[0]);
+          if (!isNaN(anchorKW)) {
+            const rotWeek = ((isoWeek - anchorKW + (nr - 1)) % 5 + 5) % 5 + 1;
+            return { matchedRow: null, rotWeek, extrapolated: true };
+          }
+        }
+      }
+
+      // 3) Kein sicherer Anker vorhanden -> bewusst null zurückgeben (Leitung wählt Nr. 1-5 manuell)
+      return { matchedRow: null, rotWeek: null, extrapolated: false };
+    }
+
+    // Baut die Übersicht: KW -> [{ blockIndex, label, userId, rotWeek, extrapolated }]
     function buildScanWeekMatrix() {
       const res = state.scanResult;
       if (!res || !Array.isArray(res.blocks)) return [];
@@ -3245,24 +3319,14 @@
 
       return seenWeeks.map(({ isoWeek, isoYear, monday }) => {
         const entries = res.blocks.map(block => {
-          const rows = Array.isArray(block.rows) ? block.rows : [];
-          let matchedRow = null;
-          let rotWeek = null;
-          if (isRot) {
-            const diffWeeks = Math.round((monday - anchorMonday) / (7 * 86400000));
-            const rotNum = ((diffWeeks + (anchorW - 1)) % 5 + 5) % 5 + 1;
-            matchedRow = rows.find(r => Number(r.row_number) === rotNum) || null;
-            rotWeek = matchedRow ? rotNum : null;
-          } else {
-            matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
-            rotWeek = matchedRow ? detectRotationWeekNumber(matchedRow, false, block.block_index) : null;
-          }
+          const info = resolveBlockWeekInfo(block, isoWeek, isRot, monday, anchorMonday, anchorW);
           const userId = state.scanBlockUsers[block.block_index] || '';
           return {
             blockIndex: block.block_index,
-            rowNumber: matchedRow ? matchedRow.row_number : null,
+            rowNumber: info.matchedRow ? info.matchedRow.row_number : null,
             label: userId ? getProfileName(userId) : `#${block.block_index} ${block.person_name || 'Plan'}`,
-            rotWeek
+            rotWeek: info.rotWeek,
+            extrapolated: info.extrapolated
           };
         });
         return { isoWeek, isoYear, entries };
@@ -3287,13 +3351,14 @@
       const anchorMonday = mondayOf(startDate);
       const isRot = res.plan_type === 'rotation_5w';
       const anchorW = Math.max(1, Math.min(5, Number(state.scanAnchorWeek) || 1));
+      const useDienstplanAsMaster = hasScannedRotationTable(res);
+      const refMap = getRotationReferenceMap(res);
 
       const out = [];
       let safety = 0;
       for (const block of res.blocks) {
         const bIdx = block.block_index;
         const userId = state.scanBlockUsers[bIdx] || '';
-        const rows = Array.isArray(block.rows) ? block.rows : [];
 
         const cur = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
         while (cur <= endDate && safety < 2000) {
@@ -3301,26 +3366,36 @@
           const ymd = formatYMD(cur);
           const wKey = getWeekdayKey(cur);
           const { isoWeek } = getISOWeekInfo(cur);
+          const curMonday = mondayOf(cur);
 
-          let matchedRow = null;
-          let rotWeek = null;
-          if (isRot) {
-            const curMonday = mondayOf(cur);
-            const diffWeeks = Math.round((curMonday - anchorMonday) / (7 * 86400000));
-            const rotNum = ((diffWeeks + (anchorW - 1)) % 5 + 5) % 5 + 1;
-            matchedRow = rows.find(r => Number(r.row_number) === rotNum) || null;
-            rotWeek = matchedRow ? rotNum : null;
-          } else {
-            matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
-            rotWeek = matchedRow ? detectRotationWeekNumber(matchedRow, false, bIdx) : null;
+          const { matchedRow, rotWeek } = resolveBlockWeekInfo(block, isoWeek, isRot, curMonday, anchorMonday, anchorW);
+
+          // PRIORITÄT: Wenn ein Dienstplan (1..5) gescannt wurde, stammen die Schichtzeiten IMMER vom Dienstplan!
+          let dayShifts = [];
+          let kwDiffNote = '';
+          let kwDiffFlag = false;
+
+          if (useDienstplanAsMaster && rotWeek && refMap[rotWeek]) {
+            dayShifts = dayShiftsFromPatternStrings(refMap[rotWeek][wKey]);
+            if (matchedRow && matchedRow.days) {
+              const masterSig = (refMap[rotWeek][wKey] || []).slice().sort().join('|');
+              const kwSig = rowDaySignature(matchedRow.days, wKey);
+              if (masterSig !== kwSig) {
+                kwDiffFlag = true;
+                kwDiffNote = kwSig
+                  ? `Dienstplan genutzt (KW-Plan: ${kwSig.replace(/\|/g, ', ')})`
+                  : `Dienstplan genutzt (KW-Plan: Ruhetag)`;
+              }
+            }
+          } else if (matchedRow && matchedRow.days && Array.isArray(matchedRow.days[wKey])) {
+            dayShifts = matchedRow.days[wKey];
           }
 
-          if (matchedRow && matchedRow.days && Array.isArray(matchedRow.days[wKey])) {
-            for (const sh of matchedRow.days[wKey]) {
+          if (dayShifts.length > 0) {
+            for (const sh of dayShifts) {
               if (!sh || !sh.start || !sh.end) continue;
               const startTime = String(sh.start).trim();
               const endTime = String(sh.end).trim();
-              // Die Nummer (1..5) aus dem Dienstplan ist der eigentliche Team-Slot der Woche!
               const slot = rotWeek ? `Woche ${rotWeek}` : (toMinutes(startTime) < 600 ? 'Früh' : toMinutes(startTime) < 900 ? 'Mitte' : 'Spät');
               const isDup = userId
                 ? state.shifts.some(ex =>
@@ -3341,6 +3416,7 @@
                 : false;
 
               const onVacation = isUserOnApprovedVacation(userId, ymd);
+              const combinedNote = [sh.note || '', kwDiffNote].filter(Boolean).join(' · ');
 
               out.push({
                 id: `${bIdx}-${ymd}-${startTime}-${endTime}-${out.length}`,
@@ -3355,8 +3431,8 @@
                 end_time: endTime,
                 location: state.scanLocation,
                 team_slot: slot,
-                note: sh.note || '',
-                confidence: sh.confidence || 'high',
+                note: combinedNote,
+                confidence: kwDiffFlag ? 'check' : (sh.confidence || 'high'),
                 isDuplicate: isDup,
                 hasOverlap,
                 onVacation
@@ -3550,13 +3626,14 @@
             if (!matrix.length) return '';
             return `
               <div class="rounded-xl bg-sky-50/70 border border-sky-200 p-2.5 space-y-1.5">
-                <div class="text-[11px] font-extrabold text-pool-900">Wochen-Zuordnung (KW → Dienstplan-Nummer 1–5)</div>
+                <div class="text-[11px] font-extrabold text-pool-900">Wochen-Zuordnung (KW → Dienstplan-Nr. 1–5)</div>
+                <div class="text-[10px] text-slate-600">${hasScannedRotationTable(res) ? '<strong>Zeiten-Quelle:</strong> Dienstplan (1–5) · <strong>Taktung:</strong> aus KW-Plan' : '<strong>Zeiten-Quelle:</strong> KW-Plan (ohne Dienstplan-Foto)'}</div>
                 <div class="space-y-1 max-h-36 overflow-y-auto thin-scroll">
                   ${matrix.map(mw => `
                     <div class="text-[10px] bg-white border border-sky-100 rounded-lg px-2 py-1.5">
                       <span class="font-extrabold text-pool-900 mr-1.5">KW ${mw.isoWeek} (${mw.isoYear}):</span>
                       <span class="inline-flex flex-wrap gap-1">
-                        ${mw.entries.map(e => `<span class="px-1.5 py-0.5 rounded font-bold ${e.rotWeek ? 'bg-sky-100 text-pool-900' : 'bg-amber-100 text-amber-900'}">${esc(e.label)}: ${e.rotWeek ? `Nr. ${e.rotWeek}` : '?'}</span>`).join('')}
+                        ${mw.entries.map(e => `<span class="px-1.5 py-0.5 rounded font-bold ${e.rotWeek ? (e.extrapolated ? 'bg-amber-50 text-amber-900 border border-amber-200' : 'bg-sky-100 text-pool-900') : 'bg-amber-100 text-amber-900'}" title="${e.extrapolated ? 'Im 5-Wochen-Takt fortgerechnet' : 'Direkt aus KW-Plan'}">${esc(e.label)}: ${e.rotWeek ? `Nr. ${e.rotWeek}${e.extrapolated ? ' ~' : ''}` : '?'}</span>`).join('')}
                       </span>
                     </div>`).join('')}
                 </div>
