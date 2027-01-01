@@ -3187,6 +3187,13 @@
       return !!(res && Array.isArray(res.rotation_table) && res.rotation_table.length > 0);
     }
 
+    // Taktungs-Länge kommt direkt aus dem Dienstplan (z. B. 5 Wochen bei Zeilen 1..5)
+    function getDienstplanCycleLength(res) {
+      const refMap = getRotationReferenceMap(res);
+      const count = Object.keys(refMap).length;
+      return count >= 2 ? count : 5;
+    }
+
     function dayShiftsFromPatternStrings(list) {
       return (Array.isArray(list) ? list : []).map(pair => {
         const [start, end] = String(pair).split('-');
@@ -3280,6 +3287,7 @@
     function findBlockCyclePhase(block, refMonday) {
       const rows = Array.isArray(block.rows) ? block.rows : [];
       const refMap = getRotationReferenceMap(state.scanResult);
+      const cycleLen = getDienstplanCycleLength(state.scanResult);
       const { isoYear: refYear } = getISOWeekInfo(refMonday);
       const anchors = [];
 
@@ -3325,18 +3333,18 @@
           }
           if (!nearestMon) continue;
           const diffFromRef = Math.round((nearestMon - refMonday) / (7 * 86400000));
-          const impliedPhase = ((nr - 1 - diffFromRef) % 5 + 5) % 5; // 0..4 = Dienstplan-Nr. an refMonday minus 1
+          const impliedPhase = ((nr - 1 - diffFromRef) % cycleLen + cycleLen) % cycleLen; // Dienstplan-Taktung (1..N)
           anchors.push({ kw, nr, weight, impliedPhase });
         }
       }
 
       if (anchors.length === 0) return null;
 
-      // Konsens über alle 5 möglichen Takt-Phasen (0..4) finden
+      // Konsens über alle möglichen Takt-Phasen (0..cycleLen-1) aus dem Dienstplan finden
       let bestPhase = 0;
       let bestTotal = -1;
       let bestCount = 0;
-      for (let p = 0; p < 5; p++) {
+      for (let p = 0; p < cycleLen; p++) {
         let total = 0;
         let count = 0;
         for (const a of anchors) {
@@ -3351,6 +3359,7 @@
 
       return {
         phase: bestPhase,
+        cycleLen,
         matchedCount: bestCount,
         totalAnchors: anchors.length,
         gapCount: anchors.length - bestCount,
@@ -3364,24 +3373,25 @@
     // 3) Lücken / abweichende KWs -> exakt über den 5-Wochen-Takt (1→2→3→4→5→1…) gefüllt
     function resolveBlockWeekInfo(block, isoWeek, isRot, monday, anchorMonday, anchorW) {
       const rows = Array.isArray(block.rows) ? block.rows : [];
+      const cycleLen = getDienstplanCycleLength(state.scanResult);
       if (isRot) {
         const diffWeeks = Math.round((monday - anchorMonday) / (7 * 86400000));
-        const rotNum = ((diffWeeks + (anchorW - 1)) % 5 + 5) % 5 + 1;
+        const rotNum = ((diffWeeks + (anchorW - 1)) % cycleLen + cycleLen) % cycleLen + 1;
         const matchedRow = rows.find(r => Number(r.row_number) === rotNum) || null;
         return { matchedRow, rotWeek: rotNum, extrapolated: false };
       }
 
       const matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
       const manualOv = matchedRow ? Number(state.scanRowOverrides[`${block.block_index}:${matchedRow.row_number}`]) : 0;
-      if (manualOv >= 1 && manualOv <= 5) {
+      if (manualOv >= 1 && manualOv <= cycleLen) {
         return { matchedRow, rotWeek: manualOv, extrapolated: false };
       }
 
-      // Dominant erkannten 5-Wochen-Takt dieses Blocks berechnen
+      // Dominant erkannten Takt aus dem Dienstplan berechnen
       const cycle = findBlockCyclePhase(block, anchorMonday);
       if (cycle) {
         const diffWeeks = Math.round((monday - cycle.refMonday) / (7 * 86400000));
-        const cycleNr = ((diffWeeks + cycle.phase) % 5 + 5) % 5 + 1;
+        const cycleNr = ((diffWeeks + cycle.phase) % cycle.cycleLen + cycle.cycleLen) % cycle.cycleLen + 1;
 
         if (matchedRow) {
           const directNr = detectRotationWeekNumber(matchedRow, false, block.block_index);
@@ -3739,7 +3749,7 @@
             return `
               <div class="rounded-xl bg-sky-50/70 border border-sky-200 p-2.5 space-y-1.5">
                 <div class="text-[11px] font-extrabold text-pool-900">Wochen-Zuordnung (KW → Dienstplan-Nr. 1–5)</div>
-                <div class="text-[10px] text-slate-600">${hasScannedRotationTable(res) ? '<strong>Zeiten-Quelle:</strong> Dienstplan (1–5) · <strong>Taktung:</strong> aus KW-Plan' : '<strong>Zeiten-Quelle:</strong> KW-Plan (ohne Dienstplan-Foto)'}</div>
+                <div class="text-[10px] text-slate-600">${hasScannedRotationTable(res) ? `<strong>Zeiten &amp; Taktung:</strong> Dienstplan (1–${getDienstplanCycleLength(res)}) · <strong>Anker-KWs:</strong> KW-Plan` : '<strong>Zeiten-Quelle:</strong> KW-Plan (ohne Dienstplan-Foto)'}</div>
                 <div class="space-y-1 max-h-36 overflow-y-auto thin-scroll">
                   ${matrix.map(mw => `
                     <div class="text-[10px] bg-white border border-sky-100 rounded-lg px-2 py-1.5">
