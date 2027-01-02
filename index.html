@@ -3420,6 +3420,52 @@
       return local;
     }
 
+    function hasISOWeek53(isoYear) {
+      return getMondayFromISOWeek(isoYear, 53) !== null;
+    }
+
+    // Erkennt, ob ein KW-Plan einen Jahreswechsel über ein ISO-Jahr mit KW 53 abdeckt,
+    // die KW 53 auf dem Ausdruck aber fehlt (z. B. Saison 2026/2027: KW 52 -> KW 1).
+    function detectMissingKw53Year(block, refMonday) {
+      const rows = Array.isArray(block && block.rows) ? block.rows : [];
+      const planKwSet = new Set();
+      for (const r of rows) {
+        if (!Array.isArray(r && r.calendar_weeks)) continue;
+        for (const kw of r.calendar_weeks) {
+          const n = Number(kw);
+          if (n >= 1 && n <= 53) planKwSet.add(n);
+        }
+      }
+      if (planKwSet.has(53) || !planKwSet.has(52) || !planKwSet.has(1)) return null;
+
+      // 1) Saison-Hinweis (z. B. "2026/2027") prüfen
+      const hint = String((state.scanResult && state.scanResult.season_hint) || '');
+      const yrMatch = hint.match(/\b(20\d{2})\b/);
+      if (yrMatch) {
+        const y = Number(yrMatch[1]);
+        if (hasISOWeek53(y)) return y;
+      }
+
+      // 2) Sonst nächstgelegenes ISO-Jahr mit KW 53 rund um refMonday prüfen
+      const { isoYear: refYear } = getISOWeekInfo(refMonday);
+      for (const y of [refYear, refYear - 1, refYear + 1]) {
+        if (hasISOWeek53(y)) return y;
+      }
+      return null;
+    }
+
+    function readManualBlockAnchor(blockIndex, cycleLen) {
+      const raw = state.scanBlockAnchors[blockIndex];
+      if (!raw) return null;
+      if (typeof raw === 'object' && raw.refMonday && raw.nr) {
+        const nr = Number(raw.nr);
+        if (nr >= 1 && nr <= cycleLen) return { refMonday: parseYMD(raw.refMonday), nr };
+        return null;
+      }
+      const nr = Number(raw);
+      return (nr >= 1 && nr <= cycleLen) ? { refMonday: null, nr } : null;
+    }
+
     function nearestMondayForKw(kw, refMonday) {
       const { isoYear: refYear } = getISOWeekInfo(refMonday);
       let nearestMon = null;
@@ -3433,15 +3479,41 @@
       return nearestMon;
     }
 
+    function pickBestPhase(anchors, cycleLen) {
+      if (!anchors.length) return null;
+      const stats = [];
+      for (let p = 0; p < cycleLen; p++) {
+        let totalScore = 0;
+        let count = 0;
+        for (const a of anchors) {
+          if (a.impliedPhase === p) { totalScore += a.pct; count++; }
+        }
+        stats.push({ phase: p, totalScore, count });
+      }
+      stats.sort((a, b) => (b.totalScore - a.totalScore) || (b.count - a.count));
+      const best = stats[0];
+      const second = stats[1] || null;
+      return {
+        phase: best.phase,
+        totalScore: best.totalScore,
+        count: best.count,
+        conflict: !!(second && second.count > 0 && second.totalScore === best.totalScore && second.count === best.count)
+      };
+    }
+
     // Sucht für einen Mitarbeiter-Block den 5-Wochen-Zyklus (1→2→3→4→5→1→…):
-    // 1) Wurde im Modal ein manueller Start-Anker für den Block gewählt -> gilt sofort ab refMonday.
-    // 2) Sonst werden alle stark passenden KW-Zeilen als Anker gesucht und per Mehrheit abgestimmt.
-    //    Abweichende KWs machen den Takt NICHT kaputt, sondern landen in kwCheckMap ('prüfen').
+    // 1) Manueller Start-Anker (mit festem Montag gespeichert) -> bleibt auch bei Zeitraum-Änderung stabil.
+    // 2) Sonst werden stark passende KW-Zeilen als Anker gesucht und per Mehrheit abgestimmt.
+    //    Fehlt bei einem 53-Wochen-Jahreswechsel (z. B. 2026/2027) die KW 53 auf dem Ausdruck,
+    //    gewinnt die Phase VOR dem Jahreswechsel (KW <= 52), sodass KW 53 regulär +1 Woche weiterzählt
+    //    und KW 1 danach eine weitere Woche — ohne Takt-Verschiebung!
     function findBlockCyclePhase(block, refMonday) {
       const rows = Array.isArray(block.rows) ? block.rows : [];
       const refMap = getRotationReferenceMap(state.scanResult);
       const cycleLen = getDienstplanCycleLength(state.scanResult);
       const refIso = getISOWeekInfo(refMonday);
+      const missingKw53Year = detectMissingKw53Year(block, refMonday);
+      const planKwSet = new Set();
 
       const strongAnchors = [];
       const weakKws = [];
@@ -3449,51 +3521,66 @@
       for (const r of rows) {
         const kws = Array.isArray(r.calendar_weeks) ? r.calendar_weeks.map(Number).filter(kw => kw >= 1 && kw <= 53) : [];
         if (kws.length === 0) continue;
+        kws.forEach(kw => planKwSet.add(kw));
         const match = matchRowToDienstplan(r, refMap);
 
         for (const kw of kws) {
           const mon = nearestMondayForKw(kw, refMonday);
           if (!mon) continue;
+          const monIso = getISOWeekInfo(mon);
           const diffFromRef = Math.round((mon - refMonday) / (7 * 86400000));
           if (match.isStrong) {
             const impliedPhase = ((match.nr - 1 - diffFromRef) % cycleLen + cycleLen) % cycleLen;
-            strongAnchors.push({ kw, nr: match.nr, pct: match.pct, diffFromRef, impliedPhase });
+            strongAnchors.push({ kw, isoYear: monIso.isoYear, nr: match.nr, pct: match.pct, diffFromRef, impliedPhase });
           } else {
-            weakKws.push({ kw, detectedNr: match.suggestedNr, pct: match.pct, diffFromRef, reason: match.reason });
+            weakKws.push({ kw, isoYear: monIso.isoYear, detectedNr: match.suggestedNr, pct: match.pct, diffFromRef, reason: match.reason });
           }
         }
       }
 
-      const manualBlockAnchor = Number(state.scanBlockAnchors[block.block_index]) || 0;
+      const manual = readManualBlockAnchor(block.block_index, cycleLen);
       let hasCycle = false;
       let isManualAnchor = false;
       let phase = null;
       let conflict = false;
       let anchorKw = null;
       let anchorNr = null;
+      let kw53SkipDetected = false;
 
-      if (manualBlockAnchor >= 1 && manualBlockAnchor <= cycleLen) {
+      if (manual) {
         hasCycle = true;
         isManualAnchor = true;
-        phase = manualBlockAnchor - 1;
-        anchorKw = refIso.isoWeek;
-        anchorNr = manualBlockAnchor;
+        const mMon = manual.refMonday || refMonday;
+        const diffFromRef = Math.round((mMon - refMonday) / (7 * 86400000));
+        phase = ((manual.nr - 1 - diffFromRef) % cycleLen + cycleLen) % cycleLen;
+        const mIso = getISOWeekInfo(mMon);
+        anchorKw = mIso.isoWeek;
+        anchorNr = manual.nr;
       } else if (strongAnchors.length > 0) {
-        const stats = [];
-        for (let p = 0; p < cycleLen; p++) {
-          let totalScore = 0;
-          let count = 0;
-          for (const a of strongAnchors) {
-            if (a.impliedPhase === p) { totalScore += a.pct; count++; }
+        let chosen = null;
+
+        // Prüfen, ob ein 53-Wochen-Jahreswechsel mit fehlender KW 53 einen exakten 1-Wochen-Versatz erzeugt hat
+        if (missingKw53Year !== null) {
+          const preAnchors = strongAnchors.filter(a => a.isoYear === missingKw53Year);
+          const postAnchors = strongAnchors.filter(a => a.isoYear === missingKw53Year + 1);
+          if (preAnchors.length > 0 && postAnchors.length > 0) {
+            const preBest = pickBestPhase(preAnchors, cycleLen);
+            const postBest = pickBestPhase(postAnchors, cycleLen);
+            const phaseDiff = ((postBest.phase - preBest.phase) % cycleLen + cycleLen) % cycleLen;
+            if (phaseDiff === (cycleLen - 1)) {
+              chosen = preBest;
+              kw53SkipDetected = true;
+            }
           }
-          stats.push({ phase: p, totalScore, count });
         }
-        stats.sort((a, b) => (b.totalScore - a.totalScore) || (b.count - a.count));
-        const best = stats[0];
-        const second = stats[1] || null;
+
+        if (!chosen) {
+          chosen = pickBestPhase(strongAnchors, cycleLen);
+        }
+
         hasCycle = true;
-        phase = best.phase;
-        conflict = !!(second && second.count > 0 && second.totalScore === best.totalScore && second.count === best.count);
+        phase = chosen.phase;
+        conflict = chosen.conflict;
 
         // Nächstgelegenen passenden Anker für die Anzeige merken
         const fitting = strongAnchors
@@ -3517,15 +3604,19 @@
             kwCheckMap[a.kw] = { status: 'anchor', reason: '' };
           } else {
             checkCount++;
+            const isKw53Shift = kw53SkipDetected &&
+              a.isoYear === missingKw53Year + 1 &&
+              ((a.impliedPhase - phase) % cycleLen + cycleLen) % cycleLen === (cycleLen - 1);
             kwCheckMap[a.kw] = {
               status: 'check',
-              reason: `KW-Plan passt eher zu W${a.nr}, Takt setzt W${expectedNr}`
+              reason: isKw53Shift
+                ? `Versatz durch fehlende KW 53 im Plan (Zyklus: W${expectedNr}, Druck: W${a.nr})`
+                : `KW-Plan passt eher zu W${a.nr}, Takt setzt W${expectedNr}`
             };
           }
         }
         for (const w of weakKws) {
           const expectedNr = ((w.diffFromRef + phase) % cycleLen + cycleLen) % cycleLen + 1;
-          // Nur als 'check' markieren, wenn diese KW nicht bereits in einer anderen Zeile sauber gepasst hat
           if (!kwCheckMap[w.kw]) {
             checkCount++;
             kwCheckMap[w.kw] = {
@@ -3555,6 +3646,9 @@
         matchedCount,
         checkCount,
         conflict,
+        missingKw53Year,
+        kw53SkipDetected,
+        hasKw53InPlan: planKwSet.has(53),
         kwCheckMap
       };
     }
@@ -3562,7 +3656,7 @@
     // Löst eine einzelne Kalenderwoche eines Blocks auf:
     // 1) Manuelle Einzel-KW-Korrektur (scanKwOverrides)
     // 2) Dienstplan-Foto allein (rotation_5w)
-    // 3) 5-Wochen-Zyklus ab Block-Anker (manuell oder automatisch gefunden)
+    // 3) 5-Wochen-Zyklus ab Block-Anker (manuell oder automatisch gefunden; fehlende KW 53 = reguläre Zyklus-Fortführung)
     // 4) Kein Anker vorhanden -> null (Leitung wählt Woche 1–5)
     function resolveBlockWeekInfo(block, isoYear, isoWeek, isRot, monday, anchorMonday, anchorW, precomputedCycle = undefined) {
       const rows = Array.isArray(block.rows) ? block.rows : [];
@@ -3596,6 +3690,18 @@
             return { matchedRow, rotWeek: cycleNr, status: 'anchor', note: '', kwKey, isManualKw: false };
           }
           return { matchedRow, rotWeek: cycleNr, status: 'cycle', note: 'Aus 5-Wochen-Zyklus', kwKey, isManualKw: false };
+        }
+        // Fehlt KW 53 im gedruckten KW-Plan -> sauber als Zyklus-Fortführung (~ Zyklus) markieren, kein Fehler!
+        if (isoWeek === 53) {
+          return {
+            matchedRow: null,
+            rotWeek: cycleNr,
+            status: 'cycle',
+            note: `KW 53 fehlt im KW-Plan — regulär nach KW 52 im ${cycle.cycleLen}-Wochen-Zyklus fortgeführt`,
+            kwKey,
+            isManualKw: false,
+            isMissingKw53: true
+          };
         }
         return { matchedRow: null, rotWeek: cycleNr, status: 'cycle', note: 'Aus 5-Wochen-Zyklus fortgeführt', kwKey, isManualKw: false };
       }
@@ -3928,6 +4034,20 @@
             </div>
           </div>
 
+          ${(() => {
+            if (isRot) return '';
+            const kw53InRange = scanWeeks.find(sw => sw.isoWeek === 53);
+            if (!kw53InRange) return '';
+            const missingInAnyBlock = (res.blocks || []).some(b =>
+              !(Array.isArray(b.rows) && b.rows.some(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(53)))
+            );
+            if (!missingInAnyBlock) return '';
+            return `
+              <div class="rounded-xl bg-sky-50 border border-sky-200 p-2.5 text-[11px] text-pool-950 leading-snug">
+                <strong>ℹ️ Jahreswechsel mit KW 53 (${kw53InRange.isoYear}):</strong> KW 53 fehlt auf dem gedruckten KW-Plan und wird im ${cycleLen}-Wochen-Zyklus regulär fortgerechnet (KW 52 → KW 53 → KW 1).
+              </div>`;
+          })()}
+
           ${isRot ? `
             <div>
               <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Welche Dienstplan-Woche (${rotKeys[0]}–${rotKeys[rotKeys.length - 1]}) gilt in KW ${startIso.isoWeek}?</label>
@@ -3946,7 +4066,8 @@
             ${(res.blocks || []).map(b => {
               const selId = state.scanBlockUsers[b.block_index] || '';
               const cyc = isRot ? null : findBlockCyclePhase(b, refMon);
-              const manualAnchor = Number(state.scanBlockAnchors[b.block_index]) || 0;
+              const manualAnchorObj = readManualBlockAnchor(b.block_index, cycleLen);
+              const manualAnchor = (cyc && cyc.isManualAnchor && cyc.autoStartNr) ? cyc.autoStartNr : 0;
               const autoAnchorLabel = (cyc && cyc.autoStartNr) ? `Auto (Woche ${cyc.autoStartNr})` : 'Auto (?)';
 
               const statusLine = isRot
@@ -3954,8 +4075,8 @@
                 : (!cyc || !cyc.hasCycle)
                   ? `<span class="text-rose-700 font-bold">⚠ Kein sicherer Anker gefunden — bitte Woche ${rotKeys[0]}–${rotKeys[rotKeys.length - 1]} wählen</span>`
                   : cyc.isManualAnchor
-                    ? `<span class="text-indigo-800 font-bold">✎ Manueller Start ab KW ${startIso.isoWeek}: Woche ${manualAnchor}${cyc.checkCount > 0 ? ` · ${cyc.checkCount} KW prüfen` : ''}</span>`
-                    : `<span class="${cyc.checkCount > 0 || cyc.conflict ? 'text-amber-800' : 'text-emerald-700'} font-semibold">✓ Anker: KW ${cyc.anchorKw} (W${cyc.anchorNr}) · ${cyc.matchedCount} passen${cyc.checkCount > 0 ? ` · ${cyc.checkCount} prüfen` : ''}${cyc.conflict ? ' · Gleichstand prüfen!' : ''}</span>`;
+                    ? `<span class="text-indigo-800 font-bold">✎ Manueller Start (Anker KW ${cyc.anchorKw}: W${cyc.anchorNr})${cyc.checkCount > 0 ? ` · ${cyc.checkCount} prüfen` : ''}</span>`
+                    : `<span class="${cyc.checkCount > 0 || cyc.conflict ? 'text-amber-800' : 'text-emerald-700'} font-semibold">✓ Anker: KW ${cyc.anchorKw} (W${cyc.anchorNr}) · ${cyc.matchedCount} passen${cyc.checkCount > 0 ? ` · ${cyc.checkCount} prüfen` : ''}${cyc.conflict ? ' · Gleichstand prüfen!' : ''}${cyc.kw53SkipDetected ? ' · KW-53-Sprung korrigiert' : ''}</span>`;
 
               return `
                 <div class="bg-slate-50 border ${selId ? 'border-slate-200' : 'border-amber-300 bg-amber-50/40'} rounded-xl px-2.5 py-2 space-y-1.5">
@@ -4020,6 +4141,7 @@
                             </div>
                           </div>
                           <div class="mt-0.5 text-[9.5px] text-slate-600 leading-snug">${esc(summary)}</div>
+                          ${info.isMissingKw53 ? `<div class="mt-0.5 text-[9.5px] text-pool-800">↳ ${esc(info.note)}</div>` : ''}
                           ${info.status === 'check' && info.note ? `<div class="mt-0.5 text-[9.5px] font-semibold text-amber-900">⚠ ${esc(info.note)}</div>` : ''}
                         </div>`;
                     }).join('')}
@@ -5115,8 +5237,12 @@
         openScanModal(true);
       } else if (el.dataset.scanBlockAnchor) {
         const bIdx = el.dataset.scanBlockAnchor;
-        if (el.value) state.scanBlockAnchors[bIdx] = Number(el.value);
-        else delete state.scanBlockAnchors[bIdx];
+        if (el.value) {
+          const refMonStr = formatYMD(mondayOf(parseYMD(state.scanFromDate || todayStr())));
+          state.scanBlockAnchors[bIdx] = { refMonday: refMonStr, nr: Number(el.value) };
+        } else {
+          delete state.scanBlockAnchors[bIdx];
+        }
         // Einzel-KW-Overrides dieses Blocks zurücksetzen, damit der neue 5-Wochen-Zyklus sofort komplett greift
         for (const k of Object.keys(state.scanKwOverrides)) {
           if (k.startsWith(`${bIdx}:`)) delete state.scanKwOverrides[k];
