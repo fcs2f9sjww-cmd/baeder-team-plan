@@ -1203,7 +1203,8 @@
       scanError: '',
       scanResult: null,
       scanBlockUsers: {}, // block_index -> profile.id
-      scanRowOverrides: {}, // "block_index:row_number" -> 1..5 (manuelle Korrektur der Nummer)
+      scanBlockAnchors: {}, // block_index -> 1..5 (manueller Zyklus-Start ab scanFromDate)
+      scanKwOverrides: {}, // "block_index:isoYear-isoWeek" -> 1..5 (Einzel-KW-Korrektur)
       scanIncludeWeekInNote: false, // optional zusätzlich in Notiz (team_slot ist bereits "Woche X")
       scanCandidates: []  // erzeugte Einzelschichten für Prüf-Tabelle
     };
@@ -1836,14 +1837,21 @@
       });
     }
 
-    function openModal(html) {
+    function openModal(html, opts = {}) {
       const root = document.getElementById('modalRoot');
+      const prevPanel = opts.preserveScroll ? root.querySelector('#modalPanel') : null;
+      const prevScroll = prevPanel ? prevPanel.scrollTop : 0;
+      const animCls = opts.preserveScroll ? '' : 'animate-fade-up';
       root.innerHTML = `
         <div id="modalOverlay" class="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4">
-          <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] overflow-y-auto thin-scroll p-5 pb-7 sm:pb-5 animate-fade-up safe-bottom">
+          <div id="modalPanel" class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] overflow-y-auto thin-scroll p-5 pb-7 sm:pb-5 ${animCls} safe-bottom">
             ${html}
           </div>
         </div>`;
+      if (opts.preserveScroll && prevScroll > 0) {
+        const nextPanel = root.querySelector('#modalPanel');
+        if (nextPanel) nextPanel.scrollTop = prevScroll;
+      }
       root.querySelector('#modalOverlay').addEventListener('click', (e) => {
         if (e.target.id === 'modalOverlay') closeModal();
       });
@@ -3328,161 +3336,74 @@
       return evaluateRowAgainstPattern(days, pattern).score;
     }
 
-    // Klassifiziert eine KW-Plan-Zeile gegenüber dem Dienstplan (1..N):
-    // 'manual' = von Leitung überschrieben
-    // 'strong' = klarer, eindeutiger Anker (hohe Übereinstimmung, kaum Widersprüche, klarer Abstand zu Nr. 2)
-    // 'weak'   = schwach / mehrdeutig / widersprüchlich (zählt NICHT als zuverlässiger Anker)
-    // 'none'   = keine auswertbaren Zeiten
-    function matchRowToDienstplan(row, refMap, blockIndex = null) {
+    function formatPatternSummary(pattern) {
+      const labels = [
+        ['mon', 'Mo'], ['tue', 'Di'], ['wed', 'Mi'],
+        ['thu', 'Do'], ['fri', 'Fr'], ['sat', 'Sa'], ['sun', 'So']
+      ];
+      return labels.map(([dk, lbl]) => {
+        const list = Array.isArray(pattern && pattern[dk]) ? pattern[dk] : [];
+        return list.length === 0 ? `${lbl} R` : `${lbl} ${list.join('/')}`;
+      }).join(' · ');
+    }
+
+    // Vergleicht eine gescannte KW-Zeile gegen die Dienstplan-Wochen (1..N)
+    // ohne manuelle Overrides — dient rein zur Anker-Suche & Abweichungs-Prüfung.
+    function matchRowToDienstplan(row, refMap) {
       const refKeys = Object.keys(refMap || {}).map(Number).filter(n => n >= 1).sort((a, b) => a - b);
-      const validSet = new Set(refKeys);
-
-      if (blockIndex !== null && row && row.row_number !== undefined) {
-        const ov = Number(state.scanRowOverrides[`${blockIndex}:${row.row_number}`]);
-        if (validSet.has(ov)) {
-          return {
-            quality: 'manual',
-            nr: ov,
-            suggestedNr: ov,
-            weight: 1000,
-            isReliable: true,
-            score: 100,
-            pct: 100,
-            exactDays: 0,
-            nearDays: 0,
-            workMatches: 0,
-            restMatches: 0,
-            contradictions: 0,
-            margin: 100,
-            secondNr: null,
-            reason: 'Manuell festgelegt'
-          };
-        }
+      if (!row || !row.days || refKeys.length === 0) {
+        return { isStrong: false, nr: null, suggestedNr: null, pct: 0, reason: 'keine Zeiten erkannt' };
       }
 
-      if (row && row.days && refKeys.length > 0) {
-        const hasAnyDay = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-          .some(dk => normalizedRowDayPairs(row.days, dk).length > 0);
-
-        if (hasAnyDay) {
-          const evals = refKeys.map(wk => ({
-            wk,
-            ...evaluateRowAgainstPattern(row.days, refMap[wk])
-          })).sort((a, b) => (b.score - a.score) || (b.exactDays - a.exactDays) || (b.pct - a.pct));
-
-          const best = evals[0];
-          const second = evals[1] || null;
-          const margin = second ? (best.score - second.score) : best.score;
-          const minWorkMatches = best.expWorkDays > 0 ? Math.min(3, best.expWorkDays) : 0;
-          const hasEnoughData = best.expWorkDays > 0 ? (best.workMatches >= minWorkMatches) : (best.restMatches >= 5);
-          const isStrong = best.score > 0 && hasEnoughData && best.pct >= 68 && best.contradictions <= 1 && margin >= 10;
-
-          if (isStrong) {
-            return {
-              quality: 'strong',
-              nr: best.wk,
-              suggestedNr: best.wk,
-              weight: best.pct,
-              isReliable: true,
-              score: best.score,
-              pct: best.pct,
-              exactDays: best.exactDays,
-              nearDays: best.nearDays,
-              workMatches: best.workMatches,
-              restMatches: best.restMatches,
-              contradictions: best.contradictions,
-              margin,
-              secondNr: second ? second.wk : null,
-              reason: ''
-            };
-          }
-
-          let reason = 'keine Übereinstimmung mit Dienstplan';
-          if (best.score > 0) {
-            if (second && margin < 10) {
-              reason = `mehrdeutig (Nr. ${best.wk} ≈ Nr. ${second.wk})`;
-            } else if (best.contradictions >= 2) {
-              reason = `abweichende Zeiten (${best.contradictions} Widersprüche, ${best.pct}%)`;
-            } else if (!hasEnoughData) {
-              reason = `zu wenig passende Arbeitstage (${best.workMatches}/${best.expWorkDays}, ${best.pct}%)`;
-            } else {
-              reason = `zu geringe Übereinstimmung (${best.pct}%)`;
-            }
-          } else {
-            reason = `abweichende Zeiten (0% Treffer)`;
-          }
-
-          return {
-            quality: 'weak',
-            nr: null,
-            suggestedNr: best.score > 0 ? best.wk : null,
-            weight: 0,
-            isReliable: false,
-            score: best.score,
-            pct: best.pct,
-            exactDays: best.exactDays,
-            nearDays: best.nearDays,
-            workMatches: best.workMatches,
-            restMatches: best.restMatches,
-            contradictions: best.contradictions,
-            margin,
-            secondNr: second ? second.wk : null,
-            reason
-          };
-        }
+      const hasAnyDay = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+        .some(dk => normalizedRowDayPairs(row.days, dk).length > 0);
+      if (!hasAnyDay) {
+        return { isStrong: false, nr: null, suggestedNr: null, pct: 0, reason: 'keine Zeiten erkannt' };
       }
 
-      // Ungeprüfter KI-Hinweis ohne passende Zeiten darf keinen Takt kippen
-      const hintNr = row ? Number(row.rotation_week) : 0;
-      if (validSet.has(hintNr)) {
-        return {
-          quality: 'weak',
-          nr: null,
-          suggestedNr: hintNr,
-          weight: 0,
-          isReliable: false,
-          score: 0,
-          pct: 0,
-          exactDays: 0,
-          nearDays: 0,
-          workMatches: 0,
-          restMatches: 0,
-          contradictions: 0,
-          margin: 0,
-          secondNr: null,
-          reason: `nur KI-Hinweis (Nr. ${hintNr}), Zeiten nicht bestätigt`
-        };
+      const evals = refKeys.map(wk => ({
+        wk,
+        ...evaluateRowAgainstPattern(row.days, refMap[wk])
+      })).sort((a, b) => (b.score - a.score) || (b.exactDays - a.exactDays) || (b.pct - a.pct));
+
+      const best = evals[0];
+      const second = evals[1] || null;
+      const margin = second ? (best.score - second.score) : best.score;
+      const minWorkMatches = best.expWorkDays > 0 ? Math.min(3, best.expWorkDays) : 0;
+      const hasEnoughData = best.expWorkDays > 0 ? (best.workMatches >= minWorkMatches) : (best.restMatches >= 5);
+      const isStrong = best.score > 0 && hasEnoughData && best.pct >= 65 && best.contradictions <= 1 && margin >= 10;
+
+      if (isStrong) {
+        return { isStrong: true, nr: best.wk, suggestedNr: best.wk, pct: best.pct, reason: '' };
       }
 
+      let reason = 'abweichende Zeiten im KW-Plan';
+      if (best.score > 0 && second && margin < 10) {
+        reason = `mehrdeutig (ähnlich zu W${best.wk} & W${second.wk})`;
+      } else if (best.score > 0 && best.contradictions >= 2) {
+        reason = `abweichende Zeiten (${best.contradictions} Widersprüche)`;
+      } else if (best.score > 0 && !hasEnoughData) {
+        reason = `zu wenig passende Arbeitstage (${best.workMatches}/${best.expWorkDays})`;
+      } else if (best.score > 0) {
+        reason = `geringe Übereinstimmung (${best.pct}%)`;
+      }
       return {
-        quality: 'none',
+        isStrong: false,
         nr: null,
-        suggestedNr: null,
-        weight: 0,
-        isReliable: false,
-        score: 0,
-        pct: 0,
-        exactDays: 0,
-        nearDays: 0,
-        workMatches: 0,
-        restMatches: 0,
-        contradictions: 0,
-        margin: 0,
-        secondNr: null,
-        reason: 'keine Zeiten erkannt'
+        suggestedNr: best.score > 0 ? best.wk : null,
+        pct: best.pct,
+        reason
       };
     }
 
-    // Gleicht eine gescannte Wochenzeile mit dem Dienstplan (1..N) ab.
-    // Gibt bei schwachen/widersprüchlichen KW-Plan-Zeilen bewusst null zurück (kein stiller Fake-Anker).
-    function detectRotationWeekNumber(row, isRotPlan, blockIndex = null) {
+    // Kompatibilitäts-Helper
+    function detectRotationWeekNumber(row, isRotPlan) {
       const refMap = getRotationReferenceMap(state.scanResult);
-      if (isRotPlan && row) {
-        const rn = Number(row.row_number);
-        if (refMap[rn]) return rn;
+      if (isRotPlan && row && refMap[Number(row.row_number)]) {
+        return Number(row.row_number);
       }
-      const match = matchRowToDienstplan(row, refMap, blockIndex);
-      return match.isReliable ? match.nr : null;
+      const match = matchRowToDienstplan(row, refMap);
+      return match.isStrong ? match.nr : null;
     }
 
     // Exakter Montag (lokale Zeit) einer ISO-8601-Kalenderwoche (null, falls KW 53 in dem Jahr nicht existiert)
@@ -3499,313 +3420,247 @@
       return local;
     }
 
-    // Bestimmt für einen Mitarbeiter-Block den dominanten N-Wochen-Takt (z. B. 1→2→3→4→5→1→…)
-    // mit strenger Anker-Qualität, Konsens-Mehrheit und Ausreißer-Ausschluss.
+    function nearestMondayForKw(kw, refMonday) {
+      const { isoYear: refYear } = getISOWeekInfo(refMonday);
+      let nearestMon = null;
+      let bestDist = Infinity;
+      for (const yr of [refYear - 1, refYear, refYear + 1]) {
+        const cand = getMondayFromISOWeek(yr, kw);
+        if (!cand) continue;
+        const dist = Math.abs(cand - refMonday);
+        if (dist < bestDist) { bestDist = dist; nearestMon = cand; }
+      }
+      return nearestMon;
+    }
+
+    // Sucht für einen Mitarbeiter-Block den 5-Wochen-Zyklus (1→2→3→4→5→1→…):
+    // 1) Wurde im Modal ein manueller Start-Anker für den Block gewählt -> gilt sofort ab refMonday.
+    // 2) Sonst werden alle stark passenden KW-Zeilen als Anker gesucht und per Mehrheit abgestimmt.
+    //    Abweichende KWs machen den Takt NICHT kaputt, sondern landen in kwCheckMap ('prüfen').
     function findBlockCyclePhase(block, refMonday) {
       const rows = Array.isArray(block.rows) ? block.rows : [];
       const refMap = getRotationReferenceMap(state.scanResult);
       const cycleLen = getDienstplanCycleLength(state.scanResult);
-      const { isoYear: refYear } = getISOWeekInfo(refMonday);
+      const refIso = getISOWeekInfo(refMonday);
 
-      const candidates = []; // Nur 'manual' und 'strong' dürfen den Takt wählen!
-      const weakEntries = []; // Schwache / widersprüchliche / mehrdeutige KWs
-      const rowMeta = {}; // row_number -> Match-Infos & finaler Status
+      const strongAnchors = [];
+      const weakKws = [];
 
       for (const r of rows) {
-        const match = matchRowToDienstplan(r, refMap, block.block_index);
         const kws = Array.isArray(r.calendar_weeks) ? r.calendar_weeks.map(Number).filter(kw => kw >= 1 && kw <= 53) : [];
-
-        rowMeta[r.row_number] = {
-          rowNumber: r.row_number,
-          kws,
-          match,
-          status: match.quality === 'manual' ? 'manual' : (match.isReliable ? 'anchor' : match.quality),
-          trustedKws: [],
-          outlierKws: [],
-          weakKws: [],
-          reason: match.reason
-        };
-
         if (kws.length === 0) continue;
+        const match = matchRowToDienstplan(r, refMap);
 
         for (const kw of kws) {
-          // Nächstgelegenes Jahr (2026/2027-Übergang inkl. KW 53 sicher!) bestimmen
-          let nearestMon = null;
-          let bestDist = Infinity;
-          for (const yr of [refYear - 1, refYear, refYear + 1]) {
-            const cand = getMondayFromISOWeek(yr, kw);
-            if (!cand) continue;
-            const dist = Math.abs(cand - refMonday);
-            if (dist < bestDist) { bestDist = dist; nearestMon = cand; }
-          }
-          if (!nearestMon) continue;
-          const diffFromRef = Math.round((nearestMon - refMonday) / (7 * 86400000));
-
-          if (match.isReliable) {
+          const mon = nearestMondayForKw(kw, refMonday);
+          if (!mon) continue;
+          const diffFromRef = Math.round((mon - refMonday) / (7 * 86400000));
+          if (match.isStrong) {
             const impliedPhase = ((match.nr - 1 - diffFromRef) % cycleLen + cycleLen) % cycleLen;
-            candidates.push({
-              kw,
-              rowNumber: r.row_number,
-              nr: match.nr,
-              quality: match.quality,
-              weight: match.weight,
-              pct: match.pct,
-              exactDays: match.exactDays,
-              contradictions: match.contradictions,
-              diffFromRef,
-              impliedPhase
-            });
+            strongAnchors.push({ kw, nr: match.nr, pct: match.pct, diffFromRef, impliedPhase });
           } else {
-            weakEntries.push({
-              kw,
-              rowNumber: r.row_number,
-              nr: null,
-              detectedNr: match.suggestedNr,
-              quality: match.quality,
-              pct: match.pct,
-              exactDays: match.exactDays,
-              contradictions: match.contradictions,
-              diffFromRef,
-              reason: match.reason
-            });
-            rowMeta[r.row_number].weakKws.push(kw);
+            weakKws.push({ kw, detectedNr: match.suggestedNr, pct: match.pct, diffFromRef, reason: match.reason });
           }
         }
       }
 
-      const kwStatusMap = {};
+      const manualBlockAnchor = Number(state.scanBlockAnchors[block.block_index]) || 0;
+      let hasCycle = false;
+      let isManualAnchor = false;
+      let phase = null;
+      let conflict = false;
+      let anchorKw = null;
+      let anchorNr = null;
 
-      if (candidates.length === 0) {
-        const rejectedAnchors = weakEntries.map(w => ({
-          ...w,
-          status: 'weak',
-          expectedNr: null
-        }));
-        for (const rej of rejectedAnchors) {
-          kwStatusMap[rej.kw] = { status: 'weak', rowNumber: rej.rowNumber, expectedNr: null, detectedNr: rej.detectedNr, reason: rej.reason };
+      if (manualBlockAnchor >= 1 && manualBlockAnchor <= cycleLen) {
+        hasCycle = true;
+        isManualAnchor = true;
+        phase = manualBlockAnchor - 1;
+        anchorKw = refIso.isoWeek;
+        anchorNr = manualBlockAnchor;
+      } else if (strongAnchors.length > 0) {
+        const stats = [];
+        for (let p = 0; p < cycleLen; p++) {
+          let totalScore = 0;
+          let count = 0;
+          for (const a of strongAnchors) {
+            if (a.impliedPhase === p) { totalScore += a.pct; count++; }
+          }
+          stats.push({ phase: p, totalScore, count });
         }
-        return {
-          hasCycle: false,
-          phase: null,
-          conflict: false,
-          cycleLen,
-          refMonday,
-          trustedAnchors: [],
-          rejectedAnchors,
-          outlierKws: [],
-          weakRows: Object.values(rowMeta).filter(rm => rm.status === 'weak' || rm.status === 'none'),
-          rowMeta,
-          kwStatusMap,
-          matchedCount: 0,
-          totalAnchors: weakEntries.length,
-          gapCount: weakEntries.length
-        };
+        stats.sort((a, b) => (b.totalScore - a.totalScore) || (b.count - a.count));
+        const best = stats[0];
+        const second = stats[1] || null;
+        hasCycle = true;
+        phase = best.phase;
+        conflict = !!(second && second.count > 0 && second.totalScore === best.totalScore && second.count === best.count);
+
+        // Nächstgelegenen passenden Anker für die Anzeige merken
+        const fitting = strongAnchors
+          .filter(a => a.impliedPhase === phase)
+          .sort((a, b) => Math.abs(a.diffFromRef) - Math.abs(b.diffFromRef));
+        if (fitting[0]) {
+          anchorKw = fitting[0].kw;
+          anchorNr = fitting[0].nr;
+        }
       }
 
-      // Konsens-Abstimmung ausschließlich unter zuverlässigen Ankern ('manual' + 'strong').
-      // Vorrang: höchste Gewichtssumme, danach Mehrheit (Anzahl KWs).
-      const phaseStats = [];
-      for (let p = 0; p < cycleLen; p++) {
-        let totalWeight = 0;
-        let count = 0;
-        let manualCount = 0;
-        for (const a of candidates) {
-          if (a.impliedPhase === p) {
-            totalWeight += a.weight;
-            count++;
-            if (a.quality === 'manual') manualCount++;
+      const kwCheckMap = {};
+      let matchedCount = 0;
+      let checkCount = 0;
+
+      if (hasCycle) {
+        for (const a of strongAnchors) {
+          const expectedNr = ((a.diffFromRef + phase) % cycleLen + cycleLen) % cycleLen + 1;
+          if (a.impliedPhase === phase) {
+            matchedCount++;
+            kwCheckMap[a.kw] = { status: 'anchor', reason: '' };
+          } else {
+            checkCount++;
+            kwCheckMap[a.kw] = {
+              status: 'check',
+              reason: `KW-Plan passt eher zu W${a.nr}, Takt setzt W${expectedNr}`
+            };
           }
         }
-        phaseStats.push({ phase: p, totalWeight, count, manualCount });
-      }
-      phaseStats.sort((a, b) =>
-        (b.manualCount - a.manualCount) ||
-        (b.totalWeight - a.totalWeight) ||
-        (b.count - a.count)
-      );
-
-      const best = phaseStats[0];
-      const second = phaseStats[1] || null;
-      const bestPhase = best.phase;
-      const conflict = !!(
-        second &&
-        second.count > 0 &&
-        second.manualCount === best.manualCount &&
-        second.totalWeight === best.totalWeight &&
-        second.count === best.count
-      );
-
-      const trustedAnchors = [];
-      const rejectedAnchors = [];
-      const outlierKws = [];
-
-      for (const a of candidates) {
-        const expectedNr = ((a.diffFromRef + bestPhase) % cycleLen + cycleLen) % cycleLen + 1;
-        if (a.impliedPhase === bestPhase) {
-          const st = a.quality === 'manual' ? 'manual' : 'anchor';
-          trustedAnchors.push({ ...a, status: st, expectedNr });
-          kwStatusMap[a.kw] = { status: st, rowNumber: a.rowNumber, expectedNr, detectedNr: a.nr, pct: a.pct, reason: a.quality === 'manual' ? 'Manuell festgelegt' : '' };
-          if (rowMeta[a.rowNumber]) rowMeta[a.rowNumber].trustedKws.push(a.kw);
-        } else {
-          const reason = `widerspricht Takt (erkannt Nr. ${a.nr}, Takt = Nr. ${expectedNr})`;
-          const rej = { ...a, status: 'outlier', detectedNr: a.nr, expectedNr, reason };
-          rejectedAnchors.push(rej);
-          outlierKws.push(a.kw);
-          kwStatusMap[a.kw] = { status: 'outlier', rowNumber: a.rowNumber, expectedNr, detectedNr: a.nr, pct: a.pct, reason };
-          if (rowMeta[a.rowNumber]) rowMeta[a.rowNumber].outlierKws.push(a.kw);
+        for (const w of weakKws) {
+          const expectedNr = ((w.diffFromRef + phase) % cycleLen + cycleLen) % cycleLen + 1;
+          // Nur als 'check' markieren, wenn diese KW nicht bereits in einer anderen Zeile sauber gepasst hat
+          if (!kwCheckMap[w.kw]) {
+            checkCount++;
+            kwCheckMap[w.kw] = {
+              status: 'check',
+              reason: `${w.reason} — Takt setzt W${expectedNr}`
+            };
+          }
         }
-      }
-
-      for (const w of weakEntries) {
-        const expectedNr = ((w.diffFromRef + bestPhase) % cycleLen + cycleLen) % cycleLen + 1;
-        const rej = { ...w, status: 'weak', expectedNr };
-        rejectedAnchors.push(rej);
-        kwStatusMap[w.kw] = { status: 'weak', rowNumber: w.rowNumber, expectedNr, detectedNr: w.detectedNr, pct: w.pct, reason: w.reason };
-      }
-
-      // Zeilen-Status finalisieren (damit Ausreißer-Zeilen im Modal klar markiert werden)
-      for (const rm of Object.values(rowMeta)) {
-        if (rm.status === 'manual') continue;
-        if (rm.outlierKws.length > 0 && rm.trustedKws.length === 0) {
-          rm.status = 'outlier';
-          const firstOut = rejectedAnchors.find(x => x.rowNumber === rm.rowNumber && x.status === 'outlier');
-          rm.reason = firstOut ? firstOut.reason : 'widerspricht erkanntem Takt';
-        } else if (rm.outlierKws.length > 0 && rm.trustedKws.length > 0) {
-          rm.status = 'outlier';
-          rm.reason = `Ausreißer-KW ${rm.outlierKws.join(', ')} widerspricht Takt (übrige KWs passen)`;
-        } else if (rm.trustedKws.length > 0) {
-          rm.status = 'anchor';
+      } else {
+        for (const w of weakKws) {
+          if (!kwCheckMap[w.kw]) {
+            checkCount++;
+            kwCheckMap[w.kw] = { status: 'check', reason: w.reason };
+          }
         }
       }
 
       return {
-        hasCycle: true,
-        phase: bestPhase,
-        conflict,
+        hasCycle,
+        isManualAnchor,
+        phase,
         cycleLen,
         refMonday,
-        trustedAnchors,
-        rejectedAnchors,
-        outlierKws,
-        weakRows: Object.values(rowMeta).filter(rm => rm.status === 'weak' || rm.status === 'outlier'),
-        rowMeta,
-        kwStatusMap,
-        matchedCount: trustedAnchors.length,
-        totalAnchors: trustedAnchors.length + rejectedAnchors.length,
-        gapCount: rejectedAnchors.length
+        anchorKw,
+        anchorNr,
+        autoStartNr: hasCycle ? (phase + 1) : null,
+        matchedCount,
+        checkCount,
+        conflict,
+        kwCheckMap
       };
     }
 
-    // Bestimmt für einen Block & eine KW die Dienstplan-Nr. (1..N):
-    // 1) Manuelle Korrektur -> gewinnt immer ('manual')
-    // 2) Zuverlässige, takt-konsistente KW -> als Anker übernommen ('anchor')
-    // 3) Ausreißer / schwache KW / Lücke -> exakt über den Dienstplan-Takt gefüllt ('outlier' | 'weak' | 'cycle')
-    function resolveBlockWeekInfo(block, isoWeek, isRot, monday, anchorMonday, anchorW, precomputedCycle = undefined) {
+    // Löst eine einzelne Kalenderwoche eines Blocks auf:
+    // 1) Manuelle Einzel-KW-Korrektur (scanKwOverrides)
+    // 2) Dienstplan-Foto allein (rotation_5w)
+    // 3) 5-Wochen-Zyklus ab Block-Anker (manuell oder automatisch gefunden)
+    // 4) Kein Anker vorhanden -> null (Leitung wählt Woche 1–5)
+    function resolveBlockWeekInfo(block, isoYear, isoWeek, isRot, monday, anchorMonday, anchorW, precomputedCycle = undefined) {
       const rows = Array.isArray(block.rows) ? block.rows : [];
       const cycleLen = getDienstplanCycleLength(state.scanResult);
+      const matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
+
+      const kwKey = `${block.block_index}:${isoYear}-${isoWeek}`;
+      const kwOv = Number(state.scanKwOverrides[kwKey]) || 0;
+      if (kwOv >= 1 && kwOv <= cycleLen) {
+        return { matchedRow, rotWeek: kwOv, status: 'manual', note: 'Manuell geändert', kwKey, isManualKw: true };
+      }
+
       if (isRot) {
         const diffWeeks = Math.round((monday - anchorMonday) / (7 * 86400000));
         const rotNum = ((diffWeeks + (anchorW - 1)) % cycleLen + cycleLen) % cycleLen + 1;
-        const matchedRow = rows.find(r => Number(r.row_number) === rotNum) || null;
-        return { matchedRow, rotWeek: rotNum, extrapolated: false, status: 'anchor', anchorReason: '' };
+        const rotRow = rows.find(r => Number(r.row_number) === rotNum) || null;
+        return { matchedRow: rotRow, rotWeek: rotNum, status: 'cycle', note: `Zyklus ab Start-KW`, kwKey, isManualKw: false };
       }
 
-      const matchedRow = rows.find(r => Array.isArray(r.calendar_weeks) && r.calendar_weeks.map(Number).includes(isoWeek)) || null;
-      const manualOv = matchedRow ? Number(state.scanRowOverrides[`${block.block_index}:${matchedRow.row_number}`]) : 0;
-      if (manualOv >= 1 && manualOv <= cycleLen) {
-        return { matchedRow, rotWeek: manualOv, extrapolated: false, status: 'manual', anchorReason: 'Manuell festgelegt' };
-      }
-
-      // Dominant erkannten Takt aus dem Dienstplan berechnen
       const cycle = precomputedCycle !== undefined ? precomputedCycle : findBlockCyclePhase(block, anchorMonday);
       if (cycle && cycle.hasCycle) {
         const diffWeeks = Math.round((monday - cycle.refMonday) / (7 * 86400000));
         const cycleNr = ((diffWeeks + cycle.phase) % cycle.cycleLen + cycle.cycleLen) % cycle.cycleLen + 1;
 
         if (matchedRow) {
-          const kwSt = cycle.kwStatusMap ? cycle.kwStatusMap[isoWeek] : null;
-          if (kwSt && kwSt.status === 'manual') {
-            return { matchedRow, rotWeek: cycleNr, extrapolated: false, status: 'manual', anchorReason: 'Manuell festgelegt' };
+          const check = cycle.kwCheckMap[isoWeek];
+          if (check && check.status === 'check') {
+            return { matchedRow, rotWeek: cycleNr, status: 'check', note: check.reason, kwKey, isManualKw: false };
           }
-          if (kwSt && kwSt.status === 'anchor') {
-            return { matchedRow, rotWeek: cycleNr, extrapolated: false, status: 'anchor', anchorReason: '' };
+          if (check && check.status === 'anchor') {
+            return { matchedRow, rotWeek: cycleNr, status: 'anchor', note: '', kwKey, isManualKw: false };
           }
-          if (kwSt && kwSt.status === 'outlier') {
-            return { matchedRow, rotWeek: cycleNr, extrapolated: true, status: 'outlier', anchorReason: kwSt.reason || 'widerspricht Takt' };
-          }
-          if (kwSt && kwSt.status === 'weak') {
-            return { matchedRow, rotWeek: cycleNr, extrapolated: true, status: 'weak', anchorReason: kwSt.reason || 'abweichende Zeiten' };
-          }
-          // Fallback: falls KW nicht in kwStatusMap, prüfen ob Direktabgleich passt
-          const directNr = detectRotationWeekNumber(matchedRow, false, block.block_index);
-          if (directNr === cycleNr) {
-            return { matchedRow, rotWeek: cycleNr, extrapolated: false, status: 'anchor', anchorReason: '' };
-          }
-          return { matchedRow, rotWeek: cycleNr, extrapolated: true, status: 'weak', anchorReason: 'abweichende Zeiten' };
+          return { matchedRow, rotWeek: cycleNr, status: 'cycle', note: 'Aus 5-Wochen-Zyklus', kwKey, isManualKw: false };
         }
-        // KW steht nicht im KW-Plan -> durch Dienstplan-Takt gefüllt (~)
-        return { matchedRow: null, rotWeek: cycleNr, extrapolated: true, status: 'cycle', anchorReason: 'Nicht im KW-Plan → per Takt ergänzt' };
+        return { matchedRow: null, rotWeek: cycleNr, status: 'cycle', note: 'Aus 5-Wochen-Zyklus fortgeführt', kwKey, isManualKw: false };
       }
 
-      // Kein einziger zuverlässiger Anker im Block erkennbar -> bewusst null (Leitung wählt Nr. 1–N manuell)
-      const rm = (cycle && matchedRow && cycle.rowMeta) ? cycle.rowMeta[matchedRow.row_number] : null;
+      const fallbackCheck = (cycle && cycle.kwCheckMap) ? cycle.kwCheckMap[isoWeek] : null;
       return {
         matchedRow,
         rotWeek: null,
-        extrapolated: false,
-        status: matchedRow ? 'weak' : 'unknown',
-        anchorReason: rm ? rm.reason : 'Kein zuverlässiger Takt erkannt'
+        status: 'unknown',
+        note: fallbackCheck ? fallbackCheck.reason : 'Kein sicherer Anker — bitte Woche 1–5 wählen',
+        kwKey,
+        isManualKw: false
       };
     }
 
-    // Baut die Übersicht: KW -> [{ blockIndex, label, userId, rotWeek, extrapolated, status, anchorReason }]
-    function buildScanWeekMatrix() {
-      const res = state.scanResult;
-      if (!res || !Array.isArray(res.blocks)) return [];
+    function getScanWeeksInRange() {
       const fromStr = state.scanFromDate || todayStr();
       const toStr = state.scanToDate || addDaysStr(fromStr, 27);
       if (toStr < fromStr) return [];
-
       const startDate = parseYMD(fromStr);
       const endDate = parseYMD(toStr);
-      const anchorMonday = mondayOf(startDate);
-      const isRot = res.plan_type === 'rotation_5w';
-      const cycleLen = getDienstplanCycleLength(res);
-      const anchorW = Math.max(1, Math.min(cycleLen, Number(state.scanAnchorWeek) || 1));
-
-      const seenWeeks = [];
+      const weeks = [];
       const curM = mondayOf(startDate);
       let guard = 0;
       while (curM <= endDate && guard < 60) {
         guard++;
         const { isoWeek, isoYear } = getISOWeekInfo(curM);
-        seenWeeks.push({ isoWeek, isoYear, monday: new Date(curM) });
+        weeks.push({ isoWeek, isoYear, monday: new Date(curM) });
         curM.setDate(curM.getDate() + 7);
       }
+      return weeks;
+    }
 
+    function buildScanWeekMatrix() {
+      const res = state.scanResult;
+      if (!res || !Array.isArray(res.blocks)) return [];
+      const seenWeeks = getScanWeeksInRange();
+      if (!seenWeeks.length) return [];
+      const anchorMonday = mondayOf(parseYMD(state.scanFromDate || todayStr()));
+      const isRot = res.plan_type === 'rotation_5w';
+      const cycleLen = getDienstplanCycleLength(res);
+      const anchorW = Math.max(1, Math.min(cycleLen, Number(state.scanAnchorWeek) || 1));
       const cycleByBlock = {};
       if (!isRot) {
         for (const block of res.blocks) {
           cycleByBlock[block.block_index] = findBlockCyclePhase(block, anchorMonday);
         }
       }
-
-      return seenWeeks.map(({ isoWeek, isoYear, monday }) => {
-        const entries = res.blocks.map(block => {
-          const info = resolveBlockWeekInfo(block, isoWeek, isRot, monday, anchorMonday, anchorW, cycleByBlock[block.block_index]);
+      return seenWeeks.map(({ isoWeek, isoYear, monday }) => ({
+        isoWeek,
+        isoYear,
+        entries: res.blocks.map(block => {
+          const info = resolveBlockWeekInfo(block, isoYear, isoWeek, isRot, monday, anchorMonday, anchorW, cycleByBlock[block.block_index]);
           const userId = state.scanBlockUsers[block.block_index] || '';
           return {
             blockIndex: block.block_index,
-            rowNumber: info.matchedRow ? info.matchedRow.row_number : null,
             label: userId ? getProfileName(userId) : `#${block.block_index} ${block.person_name || 'Plan'}`,
             rotWeek: info.rotWeek,
-            extrapolated: info.extrapolated,
-            status: info.status || (info.rotWeek ? (info.extrapolated ? 'cycle' : 'anchor') : 'unknown'),
-            anchorReason: info.anchorReason || ''
+            status: info.status,
+            note: info.note,
+            kwKey: info.kwKey,
+            isManualKw: info.isManualKw
           };
-        });
-        return { isoWeek, isoYear, entries };
-      });
+        })
+      }));
     }
 
     function buildScanCandidates() {
@@ -3827,7 +3682,6 @@
       const isRot = res.plan_type === 'rotation_5w';
       const cycleLen = getDienstplanCycleLength(res);
       const anchorW = Math.max(1, Math.min(cycleLen, Number(state.scanAnchorWeek) || 1));
-      const useDienstplanAsMaster = hasScannedRotationTable(res);
       const refMap = getRotationReferenceMap(res);
 
       const out = [];
@@ -3842,37 +3696,36 @@
           safety++;
           const ymd = formatYMD(cur);
           const wKey = getWeekdayKey(cur);
-          const { isoWeek } = getISOWeekInfo(cur);
+          const { isoYear, isoWeek } = getISOWeekInfo(cur);
           const curMonday = mondayOf(cur);
 
-          const { matchedRow, rotWeek, status: kwStatus, anchorReason } = resolveBlockWeekInfo(block, isoWeek, isRot, curMonday, anchorMonday, anchorW, blockCycle);
+          const info = resolveBlockWeekInfo(block, isoYear, isoWeek, isRot, curMonday, anchorMonday, anchorW, blockCycle);
+          const { matchedRow, rotWeek, status: kwStatus } = info;
 
-          // PRIORITÄT: Wenn ein Dienstplan (1..N) gescannt wurde, stammen die Schichtzeiten IMMER vom Dienstplan!
+          // REGEL: Dienstplan (1–5) gibt immer Schichten & Uhrzeiten vor!
           let dayShifts = [];
           let kwDiffNote = '';
           let kwDiffFlag = false;
 
-          if (useDienstplanAsMaster && rotWeek && refMap[rotWeek]) {
+          if (rotWeek && refMap[rotWeek]) {
             dayShifts = dayShiftsFromPatternStrings(refMap[rotWeek][wKey]);
-            if (matchedRow && matchedRow.days) {
+            if (kwStatus === 'check') {
+              kwDiffFlag = true;
+              kwDiffNote = `KW ${isoWeek} prüfen → Dienstplan W${rotWeek}`;
+            } else if (matchedRow && matchedRow.days) {
               const masterSig = (refMap[rotWeek][wKey] || []).slice().sort().join('|');
               const kwSig = rowDaySignature(matchedRow.days, wKey);
               if (masterSig !== kwSig) {
                 kwDiffFlag = true;
                 kwDiffNote = kwSig
-                  ? `Dienstplan genutzt (KW-Plan: ${kwSig.replace(/\|/g, ', ')})`
-                  : `Dienstplan genutzt (KW-Plan: Ruhetag)`;
-              } else if (kwStatus === 'outlier' || kwStatus === 'weak') {
-                kwDiffFlag = true;
-                kwDiffNote = `KW ${isoWeek} ${kwStatus === 'outlier' ? 'Ausreißer' : 'abweichend'} → Takt Nr. ${rotWeek}`;
+                  ? `Dienstplan W${rotWeek} (KW-Plan: ${kwSig.replace(/\|/g, ', ')})`
+                  : `Dienstplan W${rotWeek} (KW-Plan: R)`;
               }
             }
           } else if (matchedRow && matchedRow.days && Array.isArray(matchedRow.days[wKey])) {
             dayShifts = matchedRow.days[wKey];
-            if (kwStatus === 'outlier' || kwStatus === 'weak') {
-              kwDiffFlag = true;
-              kwDiffNote = anchorReason ? `Prüfen: ${anchorReason}` : `KW ${isoWeek} abweichend`;
-            }
+            kwDiffFlag = true;
+            kwDiffNote = `Woche offen — KW-Plan genutzt`;
           }
 
           if (dayShifts.length > 0) {
@@ -3967,7 +3820,8 @@
 
         state.scanResult = data.result;
         state.scanBlockUsers = {};
-        state.scanRowOverrides = {};
+        state.scanBlockAnchors = {};
+        state.scanKwOverrides = {};
         for (const b of (data.result.blocks || [])) {
           state.scanBlockUsers[b.block_index] = autoMatchProfileId(b.person_name);
         }
@@ -4020,7 +3874,8 @@
         showToast(`${records.length} Schichten übernommen!`, 'success');
         state.scanResult = null;
         state.scanCandidates = [];
-        state.scanRowOverrides = {};
+        state.scanBlockAnchors = {};
+        state.scanKwOverrides = {};
         state.scanImages = [null, null];
         closeModal();
         render();
@@ -4029,18 +3884,29 @@
       }
     }
 
-    function openScanModal() {
+    function openScanModal(preserveScroll = false) {
       if (!isLead()) return;
       const cleaners = getCleaners();
       const res = state.scanResult;
       const checkedCount = state.scanCandidates.filter(c => c.checked).length;
 
-      const mappingHtml = res ? `
+      const mappingHtml = res ? (() => {
+        const refMap = getRotationReferenceMap(res);
+        const rotKeys = Object.keys(refMap).map(Number).filter(n => n >= 1).sort((a, b) => a - b);
+        const cycleLen = getDienstplanCycleLength(res);
+        const isRot = res.plan_type === 'rotation_5w';
+        const anchorW = Math.max(1, Math.min(cycleLen, Number(state.scanAnchorWeek) || 1));
+        const refMon = mondayOf(parseYMD(state.scanFromDate || todayStr()));
+        const startIso = getISOWeekInfo(refMon);
+        const scanWeeks = getScanWeeksInRange();
+
+        return `
         <div class="mt-4 space-y-3 border-t border-slate-200 pt-3">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="text-xs font-extrabold text-pool-900">
-              ✅ Erkannt: ${res.plan_type === 'rotation_5w' ? '5-Wochen-Dienstplan (1–5)' : 'KW-Schichtplan'}
-              ${res.season_hint ? `<span class="text-slate-500 font-medium">(${esc(res.season_hint)})</span>` : ''}
+              ✅ ${isRot ? `Dienstplan (${rotKeys.join('–')})` : 'KW-Plan + Dienstplan'}
+              <span class="text-slate-500 font-medium">(${hasScannedRotationTable(res) ? 'Zeiten aus Dienstplan-Foto' : 'Zeiten aus Standard-Dienstplan 1–5'})</span>
+              ${res.season_hint ? `<span class="text-slate-400 font-medium">· ${esc(res.season_hint)}</span>` : ''}
             </div>
             <button type="button" data-action="scan-reset-result" class="text-[11px] font-bold text-slate-500 hover:text-pool-700 underline">Neu analysieren</button>
           </div>
@@ -4050,7 +3916,7 @@
               ${res.warnings.map(w => `<div>⚠ ${esc(w)}</div>`).join('')}
             </div>` : ''}
 
-          <!-- Zeitraum für Übernahme -->
+          <!-- Zeitraum -->
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Übernehmen ab</label>
@@ -4062,203 +3928,115 @@
             </div>
           </div>
 
-          ${res.plan_type === 'rotation_5w' ? (() => {
-            const rotKeys = Object.keys(getRotationReferenceMap(res)).map(Number).filter(n => n >= 1).sort((a, b) => a - b);
-            const cLen = rotKeys.length || 5;
-            return `
+          ${isRot ? `
             <div>
-              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Welche Woche (1–${cLen}) gilt in der Startwoche?</label>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Welche Dienstplan-Woche (${rotKeys[0]}–${rotKeys[rotKeys.length - 1]}) gilt in KW ${startIso.isoWeek}?</label>
               <select id="scanAnchorWeek" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
-                ${rotKeys.map(w => `<option value="${w}" ${Number(state.scanAnchorWeek) === w ? 'selected' : ''}>Woche ${w}</option>`).join('')}
+                ${rotKeys.map(w => `<option value="${w}" ${anchorW === w ? 'selected' : ''}>Woche ${w} — ${esc(formatPatternSummary(refMap[w]))}</option>`).join('')}
               </select>
-              <div class="text-[10px] text-slate-500 mt-0.5">Wiederholt sich automatisch alle ${cLen} Wochen (${rotKeys.join(' → ')} → ${rotKeys[0]} …).</div>
-            </div>`;
-          })() : ''}
+              <div class="text-[10px] text-slate-500 mt-0.5">Wiederholt sich automatisch im ${cycleLen}-Wochen-Zyklus (${rotKeys.join(' → ')} → ${rotKeys[0]} …).</div>
+            </div>` : ''}
 
-          <!-- Block-Zuordnung (wichtig bei mehrfach gleichem Namen z. B. Dietrich!) -->
-          <div class="space-y-1.5">
-            <div class="text-[11px] font-bold text-slate-700">Mitarbeitende den Plan-Blöcken zuordnen &amp; Anker / Wochennummern prüfen:</div>
-            ${(() => {
-              const refMap = getRotationReferenceMap(res);
-              const rotKeys = Object.keys(refMap).map(Number).filter(n => n >= 1).sort((a, b) => a - b);
-              const cycleLen = getDienstplanCycleLength(res);
-              const refMon = mondayOf(parseYMD(state.scanFromDate || todayStr()));
-              return (res.blocks || []).map(b => {
-                const selId = state.scanBlockUsers[b.block_index] || '';
-                const cyc = res.plan_type !== 'rotation_5w' ? findBlockCyclePhase(b, refMon) : null;
+          <!-- Pro Block: Mitarbeiter, Start-Anker & erkannte KW → Woche 1–5 inkl. Dienstplan-Zeiten -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-bold text-slate-700">Wochen-Zuordnung &amp; Dienstplan-Zeiten (${cycleLen}-Wochen-Zyklus)</span>
+              <span class="text-[9.5px] text-slate-500">✓ Anker · ~ Zyklus · ⚠ prüfen · ✎ manuell</span>
+            </div>
+            ${(res.blocks || []).map(b => {
+              const selId = state.scanBlockUsers[b.block_index] || '';
+              const cyc = isRot ? null : findBlockCyclePhase(b, refMon);
+              const manualAnchor = Number(state.scanBlockAnchors[b.block_index]) || 0;
+              const autoAnchorLabel = (cyc && cyc.autoStartNr) ? `Auto (Woche ${cyc.autoStartNr})` : 'Auto (?)';
 
-                let anchorDiagHtml = '';
-                if (res.plan_type !== 'rotation_5w' && cyc) {
-                  // Gezählte Anker nach Dienstplan-Nr. gruppieren
-                  const trustedByNr = {};
-                  for (const a of cyc.trustedAnchors) {
-                    const k = `${a.nr}:${a.status === 'manual' ? 'm' : 'a'}`;
-                    if (!trustedByNr[k]) trustedByNr[k] = { nr: a.nr, isManual: a.status === 'manual', kws: [] };
-                    trustedByNr[k].kws.push(a.kw);
-                  }
-                  const trustedGroups = Object.values(trustedByNr).sort((a, b) => a.nr - b.nr);
+              const statusLine = isRot
+                ? `<span class="text-sky-800">↻ Zyklus ab KW ${startIso.isoWeek}: Woche ${anchorW}</span>`
+                : (!cyc || !cyc.hasCycle)
+                  ? `<span class="text-rose-700 font-bold">⚠ Kein sicherer Anker gefunden — bitte Woche ${rotKeys[0]}–${rotKeys[rotKeys.length - 1]} wählen</span>`
+                  : cyc.isManualAnchor
+                    ? `<span class="text-indigo-800 font-bold">✎ Manueller Start ab KW ${startIso.isoWeek}: Woche ${manualAnchor}${cyc.checkCount > 0 ? ` · ${cyc.checkCount} KW prüfen` : ''}</span>`
+                    : `<span class="${cyc.checkCount > 0 || cyc.conflict ? 'text-amber-800' : 'text-emerald-700'} font-semibold">✓ Anker: KW ${cyc.anchorKw} (W${cyc.anchorNr}) · ${cyc.matchedCount} passen${cyc.checkCount > 0 ? ` · ${cyc.checkCount} prüfen` : ''}${cyc.conflict ? ' · Gleichstand prüfen!' : ''}</span>`;
 
-                  const headerCls = !cyc.hasCycle
-                    ? 'text-rose-800 bg-rose-50 border-rose-200'
-                    : cyc.conflict
-                      ? 'text-rose-900 bg-rose-50 border-rose-300'
-                      : cyc.rejectedAnchors.length > 0
-                        ? 'text-amber-900 bg-amber-50 border-amber-200'
-                        : 'text-emerald-800 bg-emerald-50 border-emerald-200';
+              return `
+                <div class="bg-slate-50 border ${selId ? 'border-slate-200' : 'border-amber-300 bg-amber-50/40'} rounded-xl px-2.5 py-2 space-y-1.5">
+                  <!-- Person -->
+                  <div class="flex items-center gap-2">
+                    <div class="text-[11px] font-bold text-slate-800 min-w-[92px] truncate">#${b.block_index} ${esc(b.person_name || 'Plan')}</div>
+                    <select data-scan-block-user="${b.block_index}" class="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white">
+                      <option value="">— Offen / nicht zuordnen —</option>
+                      ${cleaners.map(c => `<option value="${esc(c.id)}" ${c.id === selId ? 'selected' : ''}>${esc(c.full_name)}</option>`).join('')}
+                    </select>
+                  </div>
 
-                  const headerText = !cyc.hasCycle
-                    ? `⚠ Kein zuverlässiger ${cycleLen}-Wochen-Takt erkannt — bitte eine Zeile manuell als Nr. 1–${cycleLen} setzen`
-                    : `↻ ${cycleLen}-Wochen-Takt ${cyc.conflict ? 'uneindeutig (Gleichstand!)' : 'erkannt'} · ${cyc.trustedAnchors.length} zuverlässige${cyc.trustedAnchors.length === 1 ? 'r' : ''} Anker${cyc.rejectedAnchors.length > 0 ? ` · ${cyc.rejectedAnchors.length} verworfen` : ''}`;
-
-                  anchorDiagHtml = `
-                    <div class="rounded-lg border px-2 py-1.5 space-y-1 text-[10px] ${headerCls}">
-                      <div class="font-extrabold">${headerText}</div>
-                      ${trustedGroups.length > 0 ? `
-                        <div class="text-slate-700 leading-snug">
-                          <span class="font-bold text-emerald-800">✓ Gezählte Anker:</span>
-                          ${trustedGroups.map(g => `<span class="inline-block mr-1 px-1.5 py-0.5 rounded ${g.isManual ? 'bg-indigo-100 text-indigo-900' : 'bg-white/80 text-emerald-900'} border ${g.isManual ? 'border-indigo-200' : 'border-emerald-200'} font-semibold">KW ${g.kws.join(', ')} → Nr. ${g.nr}${g.isManual ? ' ✎' : ''}</span>`).join('')}
-                        </div>` : ''}
-                      ${cyc.rejectedAnchors.length > 0 ? `
-                        <div class="text-slate-700 leading-snug">
-                          <span class="font-bold text-amber-900">⚠ Verworfen / abweichend:</span>
-                          <div class="flex flex-wrap gap-1 mt-0.5">
-                            ${cyc.rejectedAnchors.map(rej => `
-                              <span class="inline-block px-1.5 py-0.5 rounded font-semibold ${rej.status === 'outlier' ? 'bg-rose-100 text-rose-900 border border-rose-200' : 'bg-amber-100 text-amber-900 border border-amber-300'}" title="${esc(rej.reason)}">
-                                KW ${rej.kw}: ${rej.status === 'outlier' ? `erkannt Nr. ${rej.detectedNr} ≠ Takt Nr. ${rej.expectedNr}` : esc(rej.reason)}${rej.status === 'weak' && rej.expectedNr ? ` → Takt Nr. ${rej.expectedNr}` : ''}
-                              </span>`).join('')}
-                          </div>
-                        </div>` : ''}
-                    </div>`;
-                }
-
-                return `
-                  <div class="bg-slate-50 border ${selId ? 'border-slate-200' : 'border-amber-300 bg-amber-50/40'} rounded-xl px-2.5 py-2 space-y-1.5">
-                    <div class="flex items-center gap-2">
-                      <div class="text-[11px] font-bold text-slate-800 min-w-[96px] truncate">
-                        #${b.block_index} ${esc(b.person_name || 'Plan')}
+                  <!-- Block-Start-Anker (setzt sofort den ganzen 5-Wochen-Zyklus vor-/rückwärts) -->
+                  ${!isRot ? `
+                    <div class="flex items-center justify-between gap-2 text-[10px] bg-white border border-slate-200 rounded-lg px-2 py-1.5">
+                      <div class="min-w-0">
+                        <div class="font-bold text-slate-700">Zyklus ab KW ${startIso.isoWeek} (${startIso.isoYear}):</div>
+                        <div class="leading-tight">${statusLine}</div>
                       </div>
-                      <select data-scan-block-user="${b.block_index}" class="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white">
-                        <option value="">— Offen / nicht zuordnen —</option>
-                        ${cleaners.map(c => `<option value="${esc(c.id)}" ${c.id === selId ? 'selected' : ''}>${esc(c.full_name)}</option>`).join('')}
+                      <select data-scan-block-anchor="${b.block_index}" class="shrink-0 rounded border ${manualAnchor ? 'border-indigo-400 bg-indigo-50 text-indigo-900' : (cyc && cyc.hasCycle ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-rose-400 bg-rose-50 text-rose-900')} px-1.5 py-1 text-[10px] font-bold">
+                        <option value="" ${!manualAnchor ? 'selected' : ''}>${esc(autoAnchorLabel)}</option>
+                        ${rotKeys.map(n => `<option value="${n}" ${manualAnchor === n ? 'selected' : ''}>Woche ${n}</option>`).join('')}
                       </select>
-                    </div>
-                    ${res.plan_type !== 'rotation_5w' ? `
-                      ${anchorDiagHtml}
-                      <div class="grid grid-cols-1 gap-1 pt-0.5">
-                        ${(b.rows || []).map(r => {
-                          const ovVal = Number(state.scanRowOverrides[`${b.block_index}:${r.row_number}`]) || 0;
-                          const rm = (cyc && cyc.rowMeta) ? cyc.rowMeta[r.row_number] : null;
-                          const rowStatus = rm ? rm.status : 'none';
-                          const rowMatch = rm ? rm.match : null;
-                          const kws = Array.isArray(r.calendar_weeks) ? r.calendar_weeks.join(', ') : '';
+                    </div>` : `<div class="text-[10px] px-1">${statusLine}</div>`}
 
-                          const badgeMap = {
-                            manual: { cls: 'bg-indigo-100 text-indigo-800', txt: 'Manuell ✎' },
-                            anchor: { cls: 'bg-emerald-100 text-emerald-800', txt: `Anker ✓${rowMatch && rowMatch.pct ? ` ${rowMatch.pct}%` : ''}` },
-                            outlier: { cls: 'bg-rose-100 text-rose-800', txt: 'Abweichend / Prüfen' },
-                            weak: { cls: 'bg-amber-100 text-amber-900', txt: `Schwach / Verworfen${rowMatch && rowMatch.pct ? ` (${rowMatch.pct}%)` : ''}` },
-                            none: { cls: 'bg-slate-100 text-slate-600', txt: 'Keine Zeiten' }
-                          };
-                          const badge = badgeMap[rowStatus] || badgeMap.none;
-                          const rowBorder = rowStatus === 'outlier'
-                            ? 'border-rose-300 bg-rose-50/40'
-                            : rowStatus === 'weak'
-                              ? 'border-amber-300 bg-amber-50/40'
-                              : rowStatus === 'manual'
-                                ? 'border-indigo-200 bg-indigo-50/30'
-                                : 'border-slate-200/80 bg-white';
-                          const autoLabel = (rowStatus === 'anchor' && rowMatch && rowMatch.nr)
-                            ? `Auto (Nr. ${rowMatch.nr})`
-                            : 'Auto (?)';
-                          const selBorder = ovVal
-                            ? 'border-indigo-400 bg-indigo-50 text-indigo-900'
-                            : rowStatus === 'anchor'
-                              ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                              : rowStatus === 'outlier'
-                                ? 'border-rose-400 bg-rose-50 text-rose-900'
-                                : 'border-amber-400 bg-amber-50 text-amber-900';
+                  <!-- Jede KW im Zeitraum mit erkannter Woche (1–5) + resultierenden Dienstplan-Zeiten -->
+                  <div class="space-y-1">
+                    ${scanWeeks.length === 0 ? `<div class="text-[10px] text-slate-400 px-1">Bitte gültigen Zeitraum wählen.</div>` : scanWeeks.map(sw => {
+                      const info = resolveBlockWeekInfo(b, sw.isoYear, sw.isoWeek, isRot, sw.monday, refMon, anchorW, cyc);
+                      const w = info.rotWeek;
+                      const summary = (w && refMap[w]) ? formatPatternSummary(refMap[w]) : 'Keine Dienstplan-Woche gewählt';
+                      const badge = info.status === 'manual'
+                        ? { cls: 'bg-indigo-100 text-indigo-800', txt: '✎ manuell' }
+                        : info.status === 'anchor'
+                          ? { cls: 'bg-emerald-100 text-emerald-800', txt: '✓ Anker' }
+                          : info.status === 'check'
+                            ? { cls: 'bg-amber-200 text-amber-950', txt: '⚠ prüfen' }
+                            : info.status === 'cycle'
+                              ? { cls: 'bg-sky-100 text-pool-900', txt: '~ Zyklus' }
+                              : { cls: 'bg-rose-100 text-rose-800', txt: '? offen' };
+                      const rowCls = info.status === 'check'
+                        ? 'border-amber-300 bg-amber-50/70'
+                        : info.status === 'manual'
+                          ? 'border-indigo-200 bg-indigo-50/40'
+                          : info.status === 'unknown'
+                            ? 'border-rose-300 bg-rose-50/50'
+                            : 'border-slate-200/80 bg-white';
 
-                          return `
-                            <div class="rounded-lg border px-2 py-1 text-[10px] ${rowBorder}">
-                              <div class="flex items-center justify-between gap-2">
-                                <div class="min-w-0 flex items-center gap-1.5 flex-wrap">
-                                  <span class="font-bold text-slate-700 truncate">KW ${esc(kws || '—')}</span>
-                                  <span class="px-1.5 py-0.5 rounded font-bold ${badge.cls}">${esc(badge.txt)}</span>
-                                </div>
-                                <select data-scan-row-week="${b.block_index}:${r.row_number}" class="shrink-0 rounded border ${selBorder} px-1.5 py-0.5 text-[10px] font-bold" title="Manuell überschreiben (Auto nutzt strenge Anker-Prüfung)">
-                                  <option value="" ${!ovVal ? 'selected' : ''}>${esc(autoLabel)}</option>
-                                  ${rotKeys.map(n => `<option value="${n}" ${ovVal === n ? 'selected' : ''}>Nr. ${n}</option>`).join('')}
-                                </select>
-                              </div>
-                              ${(rowStatus === 'outlier' || rowStatus === 'weak') && rm && rm.reason ? `
-                                <div class="text-[9.5px] mt-0.5 ${rowStatus === 'outlier' ? 'text-rose-800' : 'text-amber-800'}">↳ ${esc(rm.reason)}${rowMatch && rowMatch.suggestedNr && rowStatus === 'weak' ? ` (nächste Ähnlichkeit: Nr. ${rowMatch.suggestedNr})` : ''}</div>` : ''}
-                            </div>`;
-                        }).join('')}
-                      </div>` : ''}
-                  </div>`;
-              }).join('');
-            })()}
+                      return `
+                        <div class="rounded-lg border px-2 py-1.5 text-[10px] ${rowCls}">
+                          <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                              <span class="font-extrabold text-slate-900">KW ${sw.isoWeek}</span>
+                              <span class="px-1.5 py-0.5 rounded font-bold ${badge.cls}">${badge.txt}</span>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                              <select data-scan-kw-week="${esc(info.kwKey)}" class="rounded border ${info.isManualKw ? 'border-indigo-400 bg-indigo-50 text-indigo-900' : (w ? 'border-sky-300 bg-sky-50 text-pool-900' : 'border-rose-400 bg-rose-50 text-rose-900')} px-1.5 py-0.5 text-[10px] font-bold">
+                                <option value="" ${!w ? 'selected' : ''}>Woche ?</option>
+                                ${rotKeys.map(n => `<option value="${n}" ${w === n ? 'selected' : ''}>Woche ${n}</option>`).join('')}
+                              </select>
+                              ${info.isManualKw ? `<button type="button" data-action="scan-reset-kw" data-kw-key="${esc(info.kwKey)}" class="px-1 py-0.5 rounded text-[10px] font-bold text-slate-500 hover:bg-slate-200" title="Zurück auf Automatik">↺</button>` : ''}
+                            </div>
+                          </div>
+                          <div class="mt-0.5 text-[9.5px] text-slate-600 leading-snug">${esc(summary)}</div>
+                          ${info.status === 'check' && info.note ? `<div class="mt-0.5 text-[9.5px] font-semibold text-amber-900">⚠ ${esc(info.note)}</div>` : ''}
+                        </div>`;
+                    }).join('')}
+                  </div>
+                </div>`;
+            }).join('')}
           </div>
-
-          <!-- Wochen-Übersichts-Matrix: Wer hat in welcher KW welche Nummer (1-N)? -->
-          ${(() => {
-            const matrix = buildScanWeekMatrix();
-            if (!matrix.length) return '';
-            return `
-              <div class="rounded-xl bg-sky-50/70 border border-sky-200 p-2.5 space-y-1.5">
-                <div class="text-[11px] font-extrabold text-pool-900">Wochen-Zuordnung (KW → Dienstplan-Nr. 1–${getDienstplanCycleLength(res)})</div>
-                <div class="text-[10px] text-slate-600">${hasScannedRotationTable(res) ? `<strong>Zeiten &amp; Taktung:</strong> Dienstplan (1–${getDienstplanCycleLength(res)}) · <strong>Anker-KWs:</strong> KW-Plan` : '<strong>Zeiten-Quelle:</strong> KW-Plan (ohne Dienstplan-Foto)'}</div>
-                <div class="text-[9.5px] text-slate-500">Legende: <span class="font-bold text-pool-900">✓ Anker</span> · <span class="font-bold text-indigo-800">✎ manuell</span> · <span class="font-bold text-amber-900">~ Takt-Lücke</span> · <span class="font-bold text-rose-800">⚠ abweichend / prüfen</span></div>
-                <div class="space-y-1 max-h-36 overflow-y-auto thin-scroll">
-                  ${matrix.map(mw => `
-                    <div class="text-[10px] bg-white border border-sky-100 rounded-lg px-2 py-1.5">
-                      <span class="font-extrabold text-pool-900 mr-1.5">KW ${mw.isoWeek} (${mw.isoYear}):</span>
-                      <span class="inline-flex flex-wrap gap-1">
-                        ${mw.entries.map(e => {
-                          let chipCls = 'bg-amber-100 text-amber-900';
-                          let suffix = '';
-                          let tip = e.anchorReason || '';
-                          if (!e.rotWeek) {
-                            chipCls = 'bg-amber-100 text-amber-900 border border-amber-300';
-                            tip = tip || 'Kein zuverlässiger Takt erkannt';
-                          } else if (e.status === 'manual') {
-                            chipCls = 'bg-indigo-100 text-indigo-900 border border-indigo-200';
-                            suffix = ' ✎';
-                            tip = 'Manuell festgelegt';
-                          } else if (e.status === 'anchor') {
-                            chipCls = 'bg-sky-100 text-pool-900';
-                            suffix = ' ✓';
-                            tip = 'Zuverlässiger Anker aus KW-Plan';
-                          } else if (e.status === 'outlier') {
-                            chipCls = 'bg-rose-100 text-rose-900 border border-rose-300';
-                            suffix = ' ⚠';
-                            tip = `Ausreißer verworfen (${e.anchorReason || 'widerspricht Takt'}) → Takt setzt Nr. ${e.rotWeek}`;
-                          } else if (e.status === 'weak') {
-                            chipCls = 'bg-amber-100 text-amber-900 border border-amber-300';
-                            suffix = ' ⚠';
-                            tip = `Abweichende KW (${e.anchorReason || 'geringe Übereinstimmung'}) → Takt setzt Nr. ${e.rotWeek}`;
-                          } else {
-                            chipCls = 'bg-amber-50 text-amber-900 border border-amber-200';
-                            suffix = ' ~';
-                            tip = tip || 'Im Dienstplan-Takt fortgerechnet';
-                          }
-                          return `<span class="px-1.5 py-0.5 rounded font-bold ${chipCls}" title="${esc(tip)}">${esc(e.label)}: ${e.rotWeek ? `Nr. ${e.rotWeek}${suffix}` : '?'}</span>`;
-                        }).join('')}
-                      </span>
-                    </div>`).join('')}
-                </div>
-              </div>`;
-          })()}
 
           <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-600 cursor-pointer">
             <input type="checkbox" id="scanIncludeWeekInNote" ${state.scanIncludeWeekInNote ? 'checked' : ''} class="rounded" />
-            <span>„Woche 1–5“ zusätzlich auch in die Notiz schreiben (steht schon als Slot-Badge auf der Schicht)</span>
+            <span>„Woche 1–${cycleLen}“ zusätzlich auch in die Notiz schreiben (steht schon als Slot-Badge auf der Schicht)</span>
           </label>
 
-          <!-- Prüf-Tabelle -->
+          <!-- Schichten-Liste (Prüf-Liste) -->
           <div class="space-y-1.5">
             <div class="flex items-center justify-between text-[11px]">
-              <span class="font-bold text-slate-700">Prüf-Liste (${checkedCount} / ${state.scanCandidates.length} ausgewählt)</span>
+              <span class="font-bold text-slate-700">Schichten-Liste (${checkedCount} / ${state.scanCandidates.length} ausgewählt)</span>
               <span class="flex gap-2">
                 <button type="button" data-action="scan-check-all" class="text-pool-600 font-bold hover:underline">Alle</button>
                 <button type="button" data-action="scan-check-none" class="text-slate-500 font-bold hover:underline">Keine</button>
@@ -4291,8 +4069,8 @@
             <button type="button" data-action="close-modal" class="py-2.5 px-4 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm">${esc(t('cancel'))}</button>
             <button type="button" data-action="scan-import" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow ${checkedCount === 0 ? 'opacity-50' : ''}" ${checkedCount === 0 ? 'disabled' : ''}>${checkedCount} Schichten übernehmen</button>
           </div>
-        </div>
-      ` : '';
+        </div>`;
+      })() : '';
 
       openModal(`
         <div class="flex items-center justify-between mb-2">
@@ -4351,7 +4129,7 @@
             <button data-action="scan-analyze" class="flex-1 py-2.5 rounded-xl bg-pool-600 hover:bg-pool-700 text-white font-bold text-sm shadow ${(state.scanImages.filter(Boolean).length === 0 || state.scanLoading) ? 'opacity-50' : ''}" ${(state.scanImages.filter(Boolean).length === 0 || state.scanLoading) ? 'disabled' : ''}>${state.scanLoading ? '⏳ Analysiere…' : `✨ ${state.scanImages.filter(Boolean).length === 2 ? 'Beide Fotos analysieren' : 'Mit KI analysieren'}`}</button>
           </div>
         ` : mappingHtml}
-      `);
+      `, { preserveScroll });
     }
 
     // =========================================================================
@@ -4895,7 +4673,8 @@
           state.scanImages = [null, null];
           state.scanError = '';
           state.scanResult = null;
-          state.scanRowOverrides = {};
+          state.scanBlockAnchors = {};
+          state.scanKwOverrides = {};
           state.scanCandidates = [];
           openScanModal();
           break;
@@ -4904,6 +4683,8 @@
           if (slot === 0 || slot === 1) state.scanImages[slot] = null;
           state.scanError = '';
           state.scanResult = null;
+          state.scanBlockAnchors = {};
+          state.scanKwOverrides = {};
           state.scanCandidates = [];
           openScanModal();
           break;
@@ -4913,18 +4694,26 @@
           break;
         case 'scan-reset-result':
           state.scanResult = null;
-          state.scanRowOverrides = {};
+          state.scanBlockAnchors = {};
+          state.scanKwOverrides = {};
           state.scanCandidates = [];
           state.scanError = '';
           openScanModal();
           break;
+        case 'scan-reset-kw': {
+          const kwKey = btn.dataset.kwKey;
+          if (kwKey) delete state.scanKwOverrides[kwKey];
+          buildScanCandidates();
+          openScanModal(true);
+          break;
+        }
         case 'scan-check-all':
           state.scanCandidates.forEach(c => { c.checked = !c.onVacation; });
-          openScanModal();
+          openScanModal(true);
           break;
         case 'scan-check-none':
           state.scanCandidates.forEach(c => { c.checked = false; });
-          openScanModal();
+          openScanModal(true);
           break;
         case 'scan-import':
           await importScannedShifts();
@@ -5308,26 +5097,37 @@
       } else if (el.id === 'scanFromDate') {
         state.scanFromDate = el.value;
         buildScanCandidates();
-        openScanModal();
+        openScanModal(true);
       } else if (el.id === 'scanToDate') {
         state.scanToDate = el.value;
         buildScanCandidates();
-        openScanModal();
+        openScanModal(true);
       } else if (el.id === 'scanAnchorWeek') {
         state.scanAnchorWeek = Number(el.value) || 1;
+        state.scanKwOverrides = {};
         buildScanCandidates();
-        openScanModal();
+        openScanModal(true);
       } else if (el.id === 'scanIncludeWeekInNote') {
         state.scanIncludeWeekInNote = el.checked;
       } else if (el.dataset.scanBlockUser) {
         state.scanBlockUsers[el.dataset.scanBlockUser] = el.value;
         buildScanCandidates();
-        openScanModal();
-      } else if (el.dataset.scanRowWeek) {
-        if (el.value) state.scanRowOverrides[el.dataset.scanRowWeek] = Number(el.value);
-        else delete state.scanRowOverrides[el.dataset.scanRowWeek];
+        openScanModal(true);
+      } else if (el.dataset.scanBlockAnchor) {
+        const bIdx = el.dataset.scanBlockAnchor;
+        if (el.value) state.scanBlockAnchors[bIdx] = Number(el.value);
+        else delete state.scanBlockAnchors[bIdx];
+        // Einzel-KW-Overrides dieses Blocks zurücksetzen, damit der neue 5-Wochen-Zyklus sofort komplett greift
+        for (const k of Object.keys(state.scanKwOverrides)) {
+          if (k.startsWith(`${bIdx}:`)) delete state.scanKwOverrides[k];
+        }
         buildScanCandidates();
-        openScanModal();
+        openScanModal(true);
+      } else if (el.dataset.scanKwWeek) {
+        if (el.value) state.scanKwOverrides[el.dataset.scanKwWeek] = Number(el.value);
+        else delete state.scanKwOverrides[el.dataset.scanKwWeek];
+        buildScanCandidates();
+        openScanModal(true);
       } else if (el.dataset.scanItem) {
         const item = state.scanCandidates.find(c => c.id === el.dataset.scanItem);
         if (item) {
@@ -5337,7 +5137,7 @@
           } else {
             item.checked = el.checked;
           }
-          openScanModal();
+          openScanModal(true);
         }
       } else if (el.dataset.scanSlot !== undefined && el.files && el.files[0]) {
         const slot = Number(el.dataset.scanSlot);
