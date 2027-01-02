@@ -142,6 +142,11 @@
       }
     }
     .print-header { display: none; }
+    @media (max-width: 640px) {
+      input, select, textarea {
+        font-size: 16px !important;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen antialiased selection:bg-sky-200 selection:text-pool-900">
@@ -5821,10 +5826,14 @@
           state.supabaseConnected = navigator.onLine;
           state.currentUser = profile;
           state.activeView = profile.role === 'lead' ? 'daily' : 'overview';
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
           await fetchAllSupabaseData();
           await refreshPushSubscriptionState();
           subscribeRealtime();
           render();
+          window.scrollTo(0, 0);
         } catch (err) {
           showToast(err.message || 'Login fehlgeschlagen', 'error');
         }
