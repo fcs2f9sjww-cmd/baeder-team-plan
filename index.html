@@ -1841,6 +1841,8 @@
       const root = document.getElementById('modalRoot');
       const prevPanel = opts.preserveScroll ? root.querySelector('#modalPanel') : null;
       const prevScroll = prevPanel ? prevPanel.scrollTop : 0;
+      const prevList = opts.preserveScroll ? root.querySelector('#scanCandidatesList') : null;
+      const prevListScroll = prevList ? prevList.scrollTop : 0;
       const animCls = opts.preserveScroll ? '' : 'animate-fade-up';
       root.innerHTML = `
         <div id="modalOverlay" class="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4">
@@ -1848,9 +1850,15 @@
             ${html}
           </div>
         </div>`;
-      if (opts.preserveScroll && prevScroll > 0) {
-        const nextPanel = root.querySelector('#modalPanel');
-        if (nextPanel) nextPanel.scrollTop = prevScroll;
+      if (opts.preserveScroll) {
+        if (prevScroll > 0) {
+          const nextPanel = root.querySelector('#modalPanel');
+          if (nextPanel) nextPanel.scrollTop = prevScroll;
+        }
+        if (prevListScroll > 0) {
+          const nextList = root.querySelector('#scanCandidatesList');
+          if (nextList) nextList.scrollTop = prevListScroll;
+        }
       }
       root.querySelector('#modalOverlay').addEventListener('click', (e) => {
         if (e.target.id === 'modalOverlay') closeModal();
@@ -4164,7 +4172,7 @@
                 <button type="button" data-action="scan-check-none" class="text-slate-500 font-bold hover:underline">Keine</button>
               </span>
             </div>
-            <div class="max-h-60 overflow-y-auto thin-scroll border border-slate-200 rounded-xl divide-y divide-slate-100">
+            <div id="scanCandidatesList" class="max-h-60 overflow-y-auto thin-scroll border border-slate-200 rounded-xl divide-y divide-slate-100">
               ${state.scanCandidates.length === 0 ? `<div class="p-3 text-xs text-slate-400 text-center">Keine Schichten im gewählten Zeitraum gefunden.</div>` : state.scanCandidates.map(c => `
                 <label class="flex items-start gap-2 p-2 text-[11px] cursor-pointer ${(c.isDuplicate || c.onVacation) ? 'bg-slate-50 opacity-65' : (c.confidence === 'check' || c.hasOverlap) ? 'bg-amber-50/70' : 'bg-white'}">
                   <input type="checkbox" data-scan-item="${esc(c.id)}" ${c.checked ? 'checked' : ''} class="mt-0.5 rounded" />
